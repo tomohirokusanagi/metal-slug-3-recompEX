@@ -1,4 +1,4 @@
-/* Neo Geo MVS hardware runtime for the Metal Slug X port.
+/* Neo Geo MVS hardware runtime, shared by the Metal Slug ports (the game comes from ng_game).
  *
  * Models what surrounds the recompiled 68000: memory map, cartridge protection, LSPC
  * (VRAM, sprites, fix layer, palettes, line timing and interrupts), inputs, uPD4990A clock,
@@ -32,6 +32,48 @@ enum {
 };
 enum { NG_START = 1 << 0, NG_SELECT = 1 << 1, NG_COIN = 1 << 2 };
 
+/* ------------------------------------------------------------------ game descriptor */
+/* Everything that changes from one game to another, for the runtime and the frontend. Each
+ * executable links the descriptor of its game (src/games/<id>.c), which defines `ng_game`.
+ * Descriptors hold hashes and addresses only, never game data. */
+enum { NG_CART_ALTERA_MSLUGX = 1, NG_CART_SMA = 2 };
+
+/* DotEmu files (PC releases), one per role. */
+enum { NG_DOTEMU_P, NG_DOTEMU_BIOS, NG_DOTEMU_FIX_GAME, NG_DOTEMU_FIX_BIOS, NG_DOTEMU_TILES,
+       NG_DOTEMU_ZOOM, NG_DOTEMU_Z80, NG_DOTEMU_ADPCM, NG_DOTEMU_ROLES };
+typedef struct {
+    const char *name;        /* e.g. "mslugx_game_m68k" */
+    uint32_t size;
+    const char *sha256;      /* of the reference (GOG) copy */
+} NgDotEmuFile;
+
+/* A cartridge file of the MAME set. Files of the same kind are joined in `index` order: P and V
+ * concatenated, C in pairs (odd, even) per 16 MB of sprites. */
+enum { NG_MAME_P, NG_MAME_S, NG_MAME_M, NG_MAME_V, NG_MAME_C, NG_MAME_KINDS };
+typedef struct {
+    int kind, index;
+    const char *name;        /* MAME's name (for messages; files are matched by hash) */
+    uint32_t size;
+    uint32_t crc;
+    const char *sha1;
+    const char *label;       /* P1 (kind P, index 0): "arcade" or "gog", the program version */
+} NgMameFile;
+
+typedef struct {
+    const char *id;          /* "mslugx": DotEmu prefix, executable, settings folder */
+    const char *title;       /* "Metal Slug X" */
+    const char *project;     /* "metal-slug-x-recomp" */
+    const char *gog_id;      /* GOG Galaxy registry id */
+    NgDotEmuFile dotemu[NG_DOTEMU_ROLES];
+    const char *gog_p1_sha256;   /* first MB of the 68000 program (file byte order) */
+    const NgMameFile *mame;  /* NULL: MAME sets of this game are not supported */
+    int n_mame;
+    /* cartridge hardware */
+    int cart;                /* NG_CART_* */
+} NgGame;
+
+extern const NgGame *const ng_game;
+
 /* ------------------------------------------------------------------ ROMs */
 enum { NG_FORMAT_DOTEMU = 1, NG_FORMAT_MAME = 2 };
 enum { NG_VERSION_UNKNOWN = 0, NG_VERSION_GOG = 1, NG_VERSION_ARCADE = 2 };
@@ -49,23 +91,25 @@ typedef struct {
 } NgRomInfo;
 
 typedef struct {
-    uint8_t *p;              /* P1+P2 as seen by the 68000 (big-endian), 5 MB */
+    uint8_t *p;              /* the 68000 program as seen by the 68000 (big-endian): P1, then P2 */
     uint32_t p_size;
     uint8_t *bios;           /* sp-u2 as seen by the 68000, 128 KB */
     uint8_t *fix_game;      /* DotEmu format: 4 bpp in rows, 32 bytes per tile */
+    uint32_t fix_game_size;
     uint8_t *fix_bios;
     uint8_t *tiles;          /* DotEmu format: 4 bpp in rows, 128 bytes per tile */
     uint32_t n_tiles;
     uint8_t *zoom;           /* L0 vertical shrink table (64 KB used) */
-    uint8_t *z80;            /* M1: sound program, 128 KB */
-    uint8_t *adpcm;          /* V1-V3: ADPCM samples, 10 MB */
+    uint8_t *z80;            /* M1: sound program */
+    uint32_t z80_size;
+    uint8_t *adpcm;          /* V ROMs: ADPCM samples */
     uint32_t adpcm_size;
     NgRomInfo info;
 } NgRoms;
 
-/* Loads the user's copy from `path` (a folder, searched a few levels deep, or a zip): the PC
- * release's DotEmu files or a MAME set (mslugx + neogeo). Returns 0 if a complete copy was found;
- * otherwise writes the reason into `error`. */
+/* Loads the user's copy of ng_game from `path` (a folder, searched a few levels deep, or a zip):
+ * the PC release's DotEmu files or a MAME set (game + neogeo). Returns 0 if a complete copy was
+ * found; otherwise writes the reason into `error`. */
 int ng_roms_load(NgRoms *r, const char *path, char *error, int error_size);
 void ng_roms_free(NgRoms *r);
 

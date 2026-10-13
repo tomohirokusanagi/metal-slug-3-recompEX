@@ -1,10 +1,11 @@
-/* 68000 memory map on the Neo Geo MVS (with the mslugx cartridge).
+/* 68000 memory map on the Neo Geo MVS (the cartridge type comes from ng_game->cart).
  *
  *   000000-00007F  vectors: BIOS or cartridge depending on the system latch
  *   000080-0FFFFF  P1
  *   100000-1FFFFF  work RAM (64 KB, mirrored)
- *   200000-2FFFFF  P2 window (bank selected by writing to 2FFFF0-2FFFFF);
- *                  2FFFE0-2FFFEF: mslugx ALTERA protection (docs/ROM_MAP.md)
+ *   200000-2FFFFF  P2 window. Metal Slug X (NG_CART_ALTERA_MSLUGX): bank selected by
+ *                  writing to 2FFFF0-2FFFFF; 2FFFE0-2FFFEF: ALTERA protection (Metal Slug X
+ *                  port, docs/ROM_MAP.md there)
  *   300000         P1 (high byte) / DIP (low byte); 300001 (write) = watchdog
  *   300080         TEST (low byte)
  *   320000         Z80 reply (high byte) / coins and RTC (low byte); write = command
@@ -25,7 +26,7 @@
 
 #define WATCHDOG_CYCLES 1622015          /* 3 244 030 cycles of the 24 MHz master clock */
 
-/* ------------------------------------------------------------------ protection (ROM_MAP.md) */
+/* ------------------------------------------------------------------ Metal Slug X ALTERA protection */
 static uint16_t table_bit(uint32_t index)
 {
     uint8_t byte = ng_roms.p[0xDEDD2 + ((index >> 3) & 0xFFF)];
@@ -184,7 +185,7 @@ uint32_t bus_r16(uint32_t a)
         return v;
     }
     case 0x2: {
-        if (a >= 0x2FFFE0 && a <= 0x2FFFEF) return prot_read();
+        if (ng_game->cart == NG_CART_ALTERA_MSLUGX && a >= 0x2FFFE0 && a <= 0x2FFFEF) return prot_read();
         uint32_t o = (uint32_t)(ng.p2_bank + 1) * 0x100000 + (a & 0xFFFFF);
         return (uint32_t)ng_roms.p[o] << 8 | ng_roms.p[o + 1];
     }
@@ -248,8 +249,10 @@ static void write_bus(uint32_t a, uint16_t v, uint16_t mask)
         if (mask & 0x00FF) ng.ram[a + 1] = (uint8_t)v;
         return;
     case 0x2:
-        if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_write(a - 0x2FFFE0, v); return; }
-        if (a >= 0x2FFFF0) { p2_bank(v); return; }
+        if (ng_game->cart == NG_CART_ALTERA_MSLUGX) {
+            if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_write(a - 0x2FFFE0, v); return; }
+            if (a >= 0x2FFFF0) { p2_bank(v); return; }
+        }
         ng.unmapped_writes++;
         return;
     case 0x3:

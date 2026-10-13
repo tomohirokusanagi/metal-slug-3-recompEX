@@ -120,11 +120,12 @@ static int z80_trace_ready;
 static uint8_t mem_read(uint16_t a)
 {
     const uint8_t *m1 = ng_roms.z80;
+    const uint32_t m1_mask = ng_roms.z80_size - 1;        /* M1 sizes are powers of two */
     if (a < 0x8000) return m1[a];
-    if (a < 0xC000) return m1[(((uint32_t)s.bank[3] << 14) + (a & 0x3FFF)) & 0x1FFFF];
-    if (a < 0xE000) return m1[(((uint32_t)s.bank[2] << 13) + (a & 0x1FFF)) & 0x1FFFF];
-    if (a < 0xF000) return m1[(((uint32_t)s.bank[1] << 12) + (a & 0x0FFF)) & 0x1FFFF];
-    if (a < 0xF800) return m1[(((uint32_t)s.bank[0] << 11) + (a & 0x07FF)) & 0x1FFFF];
+    if (a < 0xC000) return m1[(((uint32_t)s.bank[3] << 14) + (a & 0x3FFF)) & m1_mask];
+    if (a < 0xE000) return m1[(((uint32_t)s.bank[2] << 13) + (a & 0x1FFF)) & m1_mask];
+    if (a < 0xF000) return m1[(((uint32_t)s.bank[1] << 12) + (a & 0x0FFF)) & m1_mask];
+    if (a < 0xF800) return m1[(((uint32_t)s.bank[0] << 11) + (a & 0x07FF)) & m1_mask];
     return s.ram[a & 0x7FF];
 }
 

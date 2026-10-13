@@ -146,11 +146,12 @@ static int compare_roms(const char *other)
     const NgRoms *a = &ng_roms;
     struct { const char *name; const uint8_t *x, *y; uint32_t n; } parts[] = {
         {"p", a->p, b.p, a->p_size}, {"bios", a->bios, b.bios, 131072},
-        {"fix_game", a->fix_game, b.fix_game, 131072}, {"fix_bios", a->fix_bios, b.fix_bios, 131072},
+        {"fix_game", a->fix_game, b.fix_game, a->fix_game_size}, {"fix_bios", a->fix_bios, b.fix_bios, 131072},
         {"tiles", a->tiles, b.tiles, a->n_tiles * 128}, {"zoom", a->zoom, b.zoom, 131072},
-        {"z80", a->z80, b.z80, 131072}, {"adpcm", a->adpcm, b.adpcm, a->adpcm_size},
+        {"z80", a->z80, b.z80, a->z80_size}, {"adpcm", a->adpcm, b.adpcm, a->adpcm_size},
     };
-    int differ = a->p_size != b.p_size || a->n_tiles != b.n_tiles || a->adpcm_size != b.adpcm_size;
+    int differ = a->p_size != b.p_size || a->n_tiles != b.n_tiles || a->adpcm_size != b.adpcm_size ||
+                 a->fix_game_size != b.fix_game_size || a->z80_size != b.z80_size;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0] && !differ; i++) {
         int d = memcmp(parts[i].x, parts[i].y, parts[i].n) != 0;
         printf("%-9s %s\n", parts[i].name, d ? "DIFFERENT" : "identical");
