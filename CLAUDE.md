@@ -67,7 +67,7 @@ Docs: `docs/ROM_MAP.md`.
 
 Oracle: `python tools/probe_decryption.py program|graphics --base <any complete set> --work
 analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.py` rebuilds
-`roms\mame\`, and `mame mslug3 -bios us -rompath "<workspace>oms\mame"`.
+`roms\mame\`, and `mame mslug3 -bios us -rompath "<workspace>\roms\mame"`.
 
 ## Status by phase
 
