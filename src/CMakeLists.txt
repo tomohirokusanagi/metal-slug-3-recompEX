@@ -94,9 +94,10 @@ endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c)
 
-# <id>.exe: the shared frontend plus the game's descriptor and profile (src/games/<id>*.c).
+# <id>.exe: the shared frontend plus the game's descriptor and profile (src/games/<id>/*.c; not
+# <id>_*.c, a name the .gitignore keeps for the user's ROM files).
 function(pd_game_executable id)
-    file(GLOB game_sources ${CMAKE_CURRENT_SOURCE_DIR}/games/${id}.c ${CMAKE_CURRENT_SOURCE_DIR}/games/${id}_*.c)
+    file(GLOB game_sources ${CMAKE_CURRENT_SOURCE_DIR}/games/${id}/*.c)
     set(sources ${PORT_SOURCES} ${game_sources})
     if(WIN32)
         list(APPEND sources port/${id}.rc)
