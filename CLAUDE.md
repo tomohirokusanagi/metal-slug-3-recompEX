@@ -54,20 +54,63 @@ C:\Projecto Decompile\
     INSTALL.bat, env.ps1, env.bat, README.md   (copies from repo\setup\)
 repo\
   setup\        installer (setup.ps1, versions.json, env.*, sdl3_test\)
-  tools\        audit.py, check_commit.py, hooks\ (pre-commit)
-  docs\         per-phase documentation
+  tools\        audit.py, check_commit.py, hooks\ (pre-commit), extract_roms.py,
+                probe_decryption.py, sma_banks.py; mame\ (MAME Lua scripts)
+  docs\         per-phase documentation and ROM map
 ```
 
 Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShell) or
 `call "C:\Projecto Decompile\MS3_Port\env.bat"` (cmd). `PD_ROOT` is the workspace,
 `PD_TOOLS` the shared tools. Verify: `MS3_Port\INSTALL.bat -VerifyOnly`.
 
+Docs: `docs/ROM_MAP.md`.
+
+Oracle: `python tools/probe_decryption.py program|graphics --base <any complete set> --work
+analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.py` rebuilds
+`roms\mame\`, and `mame mslug3 -bios us -rompath "<workspace>oms\mame"`.
+
 ## Status by phase
 
 | Phase | Status |
 |---|---|
-| Environment | **Closed** (2026-10-12), pending approval. Verification 17/17 OK. ROMs copied to `roms\`. |
-| 0. Reconnaissance | Next. Plan approved: ROM map, SMA and CMC42 re-encryption (option A) with the Lua region overwrite as fallback (option B), SMA protection traced in MAME. |
+| Environment | **Closed** (2026-10-12). Verification 17/17 OK. ROMs copied to `roms\`. |
+| 0. Reconnaissance | **Closed** (2026-10-12), pending approval. See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
+
+### Phase 0: result
+
+Details in `docs/ROM_MAP.md`.
+
+- **The GOG copy is the arcade `mslug3` set (NEO-SMA green), byte for byte.** DotEmu stores
+  MAME's regions after decryption. `tools/extract_roms.py` rebuilds all 16 cartridge files
+  (`green.neo-sma`, `256-pg1/pg2`, M1, V1-V4, C1-C8) with matching CRC32 and SHA1. The P1 is
+  the arcade one, unlike Metal Slug X.
+- **Decryption learned by black-box probing** (`tools/probe_decryption.py`): MAME loads
+  synthetic patterns, `dump_region.lua` dumps its regions, and the map is deduced and checked
+  on every probe. No MAME code was read or copied. (Reading MAME's source from the web was
+  blocked by the session's permission classifier; the probes made it unnecessary.)
+  - **NEO-SMA program:** a fixed 16-bit data line permutation plus an address map. The fixed
+    P1 area (0-0xBFFFF) is relocated from P2 and the chip ROM sits at 0xC0000.
+  - **CMC42 sprites:** GF(2)-affine: an address map plus an XOR per byte, no bit permutation.
+    The 512 KB fix MAME derives from them equals `mslug3_game_sfix`.
+- **NEO-SMA as the game uses it:**
+  - only the bank register `0x2FFFE4`;
+  - 6 bits of the value (3, 6, 9, 12, 14, 15) index a 64-entry table of 1 MB windows of P2,
+    checked on all 65 536 values;
+  - bank 0 at reset;
+  - the chip ID `0x9A37` at `0x2FE446` exists but is never read;
+  - no RNG accesses.
+- **Differences from Metal Slug X that the runtime needs:**
+  - SMA banking replaces the ALTERA protection;
+  - P2 of 8 MB (6 MB used);
+  - full 512 KB Z80 M1 banking (NEO-ZMC banks beyond 128 KB are used);
+  - CMC fix banking, since all four 128 KB banks of the 512 KB fix hold tiles.
+- **Oracle:** `mame mslug3 -bios us -rompath roms\mame`.
+  - It boots to the title and attract demo, with sound (42/60 s with signal).
+  - Stand-ins and differences:
+    - `sm1.sm1` is the first 128 KB of M1;
+    - `sfix.sfix` is GOG's system fix, which differs in 28 bytes (11 empty tiles with a few
+      pixels added);
+    - port and oracle use the same files.
 
 ### Environment phase: result
 
@@ -85,7 +128,7 @@ Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShe
 - **ROMs:** 20 `mslug3_*` files from `K:\Metal Slug 3\resources\game` in `roms\`, identical to
   the source, with `MANIFEST.sha256`.
 
-## Findings (reconnaissance before Phase 0, to be confirmed and documented in Phase 0)
+## Findings (reconnaissance before Phase 0; confirmed in Phase 0, details in docs/ROM_MAP.md)
 
 - **GOG install** at `K:\Metal Slug 3` (GOG id 1370911530): DotEmu files in `resources\game\`
   as in Metal Slug X, plus `mslug3_stage_1..5` and `mslug3_multi_stage_1..5` (DotEmu menu data).
@@ -103,6 +146,14 @@ Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShe
 
 ## To do
 
-- [ ] Phase 0 (reconnaissance), then the plan for the next phases. Planned for later: import the
-      runtime from Metal Slug X in its own phase, split the game profile, and keep Metal Slug X
-      runnable as a regression test of the generic runtime (approved by the user, 2026-10-12).
+- [ ] Plan the next phases: import the runtime from Metal Slug X in its own phase, split the
+      game profile, and keep Metal Slug X runnable as a regression test of the generic runtime
+      (approved by the user, 2026-10-12).
+- [ ] Runtime: SMA bank table (from `analysis\phase0\sma_banks.txt`), chip ID read, 512 KB M1
+      banking, CMC fix banking (learn the rule against MAME screenshots).
+- [ ] Before the universal loader accepts MAME sets: find a compact description of the CMC42
+      XOR stream and of the SMA address map (today they are learned maps in `analysis\`, never
+      versioned). GOG/Steam copies do not need them.
+- [ ] Lua in MAME (as in Metal Slug X): keep subscriptions and taps in global variables; each
+      run needs a fresh nvram folder; Windows paths for MAME (not /c/...); region dumps: big-endian
+      regions compose words big-endian (dump_region.lua handles both).
