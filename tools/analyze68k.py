@@ -1,4 +1,4 @@
-"""Static analysis of the mslugx 68000 code (Phase 1).
+"""Static analysis of a game's 68000 code (--game: mslug3 or mslugx; Metal Slug X Phase 1).
 
 Recursive disassembly (Capstone) over the CPU view of P1 and of the BIOS, rooted at:
   - the 68000 vectors of P1 (0x000-0x0FF),
@@ -54,10 +54,10 @@ def cpu_view(b: bytes) -> bytes:
 
 
 class Memory:
-    def __init__(self, roms: Path) -> None:
-        p = cpu_view((roms / "mslugx_game_m68k").read_bytes())
+    def __init__(self, roms: Path, game: str) -> None:
+        p = cpu_view((roms / f"{game}_game_m68k").read_bytes())
         self.regions = [(0x000000, p[:MB], "p1"),
-                        (0xC00000, cpu_view((roms / "mslugx_bios_m68k").read_bytes()), "bios")]
+                        (0xC00000, cpu_view((roms / f"{game}_bios_m68k").read_bytes()), "bios")]
 
     def region(self, addr: int):
         for base, data, name in self.regions:
@@ -293,11 +293,12 @@ def main() -> int:
     root = Path(os.environ.get("PD_ROOT", Path(__file__).resolve().parents[2]))
     repo = Path(__file__).resolve().parents[1]
     ap.add_argument("--roms", type=Path, default=root / "roms")
+    ap.add_argument("--game", default="mslug3", help="DotEmu file prefix (mslug3, mslugx)")
     ap.add_argument("--coverage", type=Path, nargs="+", default=[root / "analysis" / "coverage.json"],
                     help="one or more coverage JSON files (tools/coverage.py); they are merged")
     a = ap.parse_args()
 
-    mem = Memory(a.roms)
+    mem = Memory(a.roms, a.game)
     p1 = mem.regions[0][1]
     cov = {"pcs": {}, "indirectos": [], "lecturas_p1": [], "instrucciones_trazadas": 0}
     for path in a.coverage:

@@ -1,6 +1,6 @@
 # Third parties
 
-## Libraries used by the port's tools
+## Libraries integrated into the port and its tools
 
 Each library is listed with its version, origin, license and how it is used. They are copied
 unmodified, together with their license file. Musashi, z80.h and ymfm came with the code

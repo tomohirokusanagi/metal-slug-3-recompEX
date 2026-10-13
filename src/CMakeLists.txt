@@ -157,7 +157,7 @@ if(EXISTS "${PD_MSX_ROMS}/mame/mslugx" AND EXISTS "${PD_MSX_ROMS}/mame/neogeo")
     set_tests_properties(roms_mame_folder PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${PD_MSX_ROMS}/mame")
     set(ZIPS ${CMAKE_CURRENT_BINARY_DIR}/mame_zips)
     add_test(NAME roms_mame_zips_make
-             COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/zip_set.py ${PD_MSX_ROMS}/mame ${ZIPS})
+             COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/zip_set.py ${PD_MSX_ROMS}/mame ${ZIPS} mslugx)
     set_tests_properties(roms_mame_zips_make PROPERTIES FIXTURES_SETUP mame_zips)
     add_test(NAME roms_mame_zip COMMAND mslugx --roms ${PD_MSX_ROMS} --headless --frames 1 --no-audio)
     set_tests_properties(roms_mame_zip PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${ZIPS}/mslugx.zip"

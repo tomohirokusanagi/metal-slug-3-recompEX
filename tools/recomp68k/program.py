@@ -107,7 +107,7 @@ def successors(i) -> list[int]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--roms", type=Path, required=True)
-    ap.add_argument("--game", default="mslugx", help="DotEmu file prefix (mslugx, mslug3)")
+    ap.add_argument("--game", default="mslug3", help="DotEmu file prefix (mslug3, mslugx)")
     ap.add_argument("--listings", type=Path, nargs="+", required=True)
     ap.add_argument("--coverage", type=Path, nargs="*", default=[])
     ap.add_argument("--cycles", type=Path, required=True)

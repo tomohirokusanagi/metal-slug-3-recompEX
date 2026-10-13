@@ -1,4 +1,4 @@
-"""Dynamic coverage of the mslugx 68000 using MAME as the oracle.
+"""Dynamic coverage of a game's 68000 code using MAME as the oracle (--game: MAME machine).
 
 Launches MAME with the debugger (no UI) and tools/mame/coverage.lua, consumes the
 traces in parts as they are produced and deletes them, and saves a JSON with:
@@ -83,9 +83,17 @@ class Accumulator:
         }
 
 
+def tools_dir(root: Path) -> Path:
+    """The portable tools: PD_TOOLS, else <root>/tools, else the shared ../tools."""
+    if os.environ.get("PD_TOOLS"):
+        return Path(os.environ["PD_TOOLS"])
+    return root / "tools" if (root / "tools").is_dir() else root.parent / "tools"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     root = Path(os.environ.get("PD_ROOT", Path(__file__).resolve().parents[2]))
+    ap.add_argument("--game", default="mslug3", help="MAME machine (mslug3, mslugx)")
     ap.add_argument("--seconds", type=int, default=180, help="emulated seconds")
     ap.add_argument("--output", type=Path, default=root / "analysis" / "coverage.json")
     ap.add_argument("--no-bot", action="store_true")
@@ -93,12 +101,12 @@ def main() -> int:
                     help="plays back a MAME .inp recording (ignores --seconds and disables the bot)")
     a = ap.parse_args()
 
-    work = root / "tools" / "_verificacion" / "cobertura"
+    work = tools_dir(root) / "_verificacion" / f"cobertura_{a.game}"
     work.mkdir(parents=True, exist_ok=True)
     for old in list(work.glob("traza_*.txt")) + [work / "FIN"]:
         old.unlink(missing_ok=True)
 
-    mame = root / "tools" / "mame" / "mame.exe"
+    mame = tools_dir(root) / "mame" / "mame.exe"
     lua = Path(__file__).resolve().parent / "mame" / "coverage.lua"
     # A playback requires the same initial state as the recording: empty nvram.
     nvram = work / "nvram"
@@ -107,7 +115,7 @@ def main() -> int:
             f.unlink() if f.is_file() else f.rmdir()
     play = not (a.no_bot or a.playback)
     env = dict(os.environ, PD_TRACE_DIR=short_path(work), PD_PLAY="1" if play else "0")
-    cmd = [str(mame), "mslugx", "-bios", "us", "-rompath", str(root / "roms" / "mame"),
+    cmd = [str(mame), a.game, "-bios", "us", "-rompath", str(root / "roms" / "mame"),
            "-video", "none", "-sound", "none", "-nothrottle",
            "-debug", "-debugger", "none", "-autoboot_script", str(lua),
            "-cfg_directory", str(work / "cfg"), "-nvram_directory", str(nvram)]
