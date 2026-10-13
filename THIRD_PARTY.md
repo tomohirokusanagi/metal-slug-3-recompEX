@@ -2,12 +2,15 @@
 
 ## Libraries used by the port's tools
 
-Each library is listed with its version, origin, license and how it is used. Libraries copied
-into the port's code (from the Metal Slug X port: Musashi, z80.h, ymfm) are added here, with
-their license files, in the phase that imports them.
+Each library is listed with its version, origin, license and how it is used. They are copied
+unmodified, together with their license file. Musashi, z80.h and ymfm came with the code
+imported from the Metal Slug X port (commit `ba54331`).
 
 | Library | Version | Origin | License | Use |
 |---|---|---|---|---|
+| Musashi | 4.60 (commit `313ebf1`) | github.com/kstenerud/Musashi, copied into `external/musashi/` | MIT | Reference 68000 interpreter (differential tests) and runtime fallback. **No SoftFloat**: `m68kfpu.c` and the `softfloat/` headers are our own substitutes (see `external/musashi/README_PD.md`). Linked into the port. |
+| z80.h (chips) | commit `9e88298` (2026-09-26); tarball SHA256 `fcae3999…a09b8d` | github.com/floooh/chips, `chips/z80.h` copied into `external/chips/` with its `LICENSE` | zlib | Sound Z80, emulated cycle by cycle. Linked into the port. |
+| ymfm | commit `81aec25` (2026-07-27); tarball SHA256 `9bcf001b…f443f` | github.com/aaronsgiles/ymfm, only the YM2610 files (OPN, ADPCM and SSG) in `external/ymfm/` with its `LICENSE` | BSD-3-Clause | YM2610 (FM, SSG, ADPCM-A/B), the same core MAME uses. Written in C++: it is the only C++ code in the port, used through a C bridge (`src/neogeo/ym2610.cpp`). Linked into the port, with the C++ runtime linked statically. |
 | Capstone | 5.0.7 | PyPI (`capstone`), github.com/capstone-engine/capstone | BSD-3-Clause | 68000 instruction decoder in the analysis tools. Not linked into the port. |
 | NumPy | 2.5.4 | PyPI (`numpy`) | BSD-3-Clause | Graphics format conversion in the ROM tools. Not linked into the port. |
 
@@ -19,8 +22,8 @@ release; the rest are only used for building and analysis.
 
 | Tool | License | Use |
 |---|---|---|
-| SDL3 | zlib | Runtime window, input and audio. |
-| llvm-mingw | Apache-2.0 with LLVM exception, plus the mingw-w64 components | C compiler. |
+| SDL3 | zlib | Runtime window, input and audio. Linked dynamically: a release ships `SDL3.dll` with its license. |
+| llvm-mingw | Apache-2.0 with LLVM exception, plus the mingw-w64 components | C compiler. Its C++ runtime (libc++, for ymfm) is linked statically into the executable; the LLVM exception requires no attribution for binaries. |
 | CMake | BSD-3-Clause | Build |
 | Ninja | Apache-2.0 | Build |
 | Python (CPython) | PSF-2.0 | Analysis tools |
