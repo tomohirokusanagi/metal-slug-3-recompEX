@@ -20,17 +20,17 @@ static uint16_t rom16(uint32_t a) { return (uint16_t)(ng_roms.p[a] << 8 | ng_rom
 void cheats_apply(void)
 {
     int ok = profile_supported();
-    ng_forced_read[NG_FORCED_DIPS] = (NgForcedRead){ok && cheats_dips != 0, PROFILE_DIPS_WORD, cheats_dips, cheats_dips, 0, 0};
-    ng_forced_read[NG_FORCED_DEVMODE] = (NgForcedRead){ok && cheats_devmode, PROFILE_DEVMODE_WORD, 0xFF00, 0x0100, 0, 0};
-    ng_forced_read[NG_FORCED_DEVMODE_COPY] = (NgForcedRead){ok && cheats_devmode, PROFILE_DEVMODE_COPY_WORD, 0xFF00, 0x0100, 0, 0};
-    ng_forced_read[NG_FORCED_FAT_STAGE] = (NgForcedRead){ok && (keep_fat[0] || keep_fat[1]), PROFILE_STAGE_WORD, 0xFFFF,
-                                                         PROFILE_FAT_STAGE, PROFILE_FAT_CHECK_FIRST, PROFILE_FAT_CHECK_LAST};
+    ng_forced_read[NG_FORCED_DIPS] = (NgForcedRead){ok && cheats_dips != 0, game_profile.dips_word, cheats_dips, cheats_dips, 0, 0};
+    ng_forced_read[NG_FORCED_DEVMODE] = (NgForcedRead){ok && cheats_devmode, game_profile.devmode_word, 0xFF00, 0x0100, 0, 0};
+    ng_forced_read[NG_FORCED_DEVMODE_COPY] = (NgForcedRead){ok && cheats_devmode, game_profile.devmode_copy_word, 0xFF00, 0x0100, 0, 0};
+    ng_forced_read[NG_FORCED_FAT_STAGE] = (NgForcedRead){ok && (keep_fat[0] || keep_fat[1]), game_profile.stage_word, 0xFFFF,
+                                                         game_profile.fat_stage, game_profile.fat_check_first, game_profile.fat_check_last};
 }
 
 int cheats_in_game(int player)
 {
     (void)player;
-    return profile_supported() && *ram8(PROFILE_GAME_STATE) == PROFILE_GAME_STATE_PLAYING;
+    return profile_supported() && *ram8(game_profile.game_state) == game_profile.game_state_playing;
 }
 
 /* Same effect as the game's own pickup routine (0xC0928) minus the announcer: weapon, its
@@ -39,12 +39,12 @@ int cheats_give_weapon(int player, int weapon)
 {
     if (!cheats_in_game(player) || weapon < 0 || weapon >= CHEATS_WEAPONS) return 0;
     int p = player & 1;
-    uint32_t t = PROFILE_PLAYER_TABLE, obj = p ? PROFILE_PLAYER2_OBJECT : PROFILE_PLAYER1_OBJECT;
+    uint32_t t = game_profile.player_table, obj = p ? game_profile.player2_object : game_profile.player1_object;
     *ram8(t + 6 + p) = (uint8_t)weapon;
-    *ram8(t + 4 + p) = rom8(PROFILE_ROM_WEAPON_SUBTYPE + weapon);
+    *ram8(t + 4 + p) = rom8(game_profile.rom_weapon_subtype + weapon);
     *ram8(t + 2 + p) = 0;
-    ram16(t + 0xC + 2 * p, rom16(PROFILE_ROM_WEAPON_AMMO + 2 * weapon));
-    *ram8(obj + 0x94) = rom8(PROFILE_ROM_WEAPON_FLAG + weapon);
+    ram16(t + 0xC + 2 * p, rom16(game_profile.rom_weapon_ammo + 2 * weapon));
+    *ram8(obj + 0x94) = rom8(game_profile.rom_weapon_flag + weapon);
     *ram8(obj + 0x95) = 0;
     return 1;
 }
@@ -52,20 +52,20 @@ int cheats_give_weapon(int player, int weapon)
 int cheats_set_bombs(int player, int n)
 {
     if (!cheats_in_game(player)) return 0;
-    *ram8(PROFILE_PLAYER_TABLE + 8 + (player & 1)) = (uint8_t)(n < 0 ? 0 : n > 99 ? 99 : n);
+    *ram8(game_profile.player_table + 8 + (player & 1)) = (uint8_t)(n < 0 ? 0 : n > 99 ? 99 : n);
     return 1;
 }
 
 int cheats_set_lives(int player, int n)
 {
     if (!cheats_in_game(player)) return 0;
-    *ram8((player & 1) ? PROFILE_PLAYER2_LIVES : PROFILE_PLAYER1_LIVES) = (uint8_t)(n < 0 ? 0 : n > 9 ? 9 : n);
+    *ram8((player & 1) ? game_profile.player2_lives : game_profile.player1_lives) = (uint8_t)(n < 0 ? 0 : n > 9 ? 9 : n);
     return 1;
 }
 
 int cheats_soldier(int player)
 {
-    return *ram8((player & 1) ? PROFILE_PLAYER2_SOLDIER : PROFILE_PLAYER1_SOLDIER) & 3;
+    return *ram8((player & 1) ? game_profile.player2_soldier : game_profile.player1_soldier) & 3;
 }
 
 int cheats_set_soldier(int player, int soldier)
@@ -75,10 +75,10 @@ int cheats_set_soldier(int player, int soldier)
        (Marco 0, Tarma 1, Eri 2, Fio 3) in the status object and in the player object. */
     static const uint8_t INTERNAL[4] = {0, 2, 1, 3};
     int p = player & 1, s = soldier & 3;
-    uint32_t status = p ? PROFILE_PLAYER2_SOLDIER : PROFILE_PLAYER1_SOLDIER;
+    uint32_t status = p ? game_profile.player2_soldier : game_profile.player1_soldier;
     *ram8(status) = (uint8_t)s;
     *ram8(status - 1) = INTERNAL[s];
-    *ram8((p ? PROFILE_PLAYER2_OBJECT : PROFILE_PLAYER1_OBJECT) + PROFILE_OBJECT_CHARACTER) = INTERNAL[s];
+    *ram8((p ? game_profile.player2_object : game_profile.player1_object) + game_profile.object_character) = INTERNAL[s];
     return 1;
 }
 
@@ -87,23 +87,23 @@ int cheats_set_soldier(int player, int soldier)
    at 0x780; the game then plays the transformation. Mummy: form 3 requested the same way. */
 int cheats_form(int player)
 {
-    return *ram8(((player & 1) ? PROFILE_PLAYER2_OBJECT : PROFILE_PLAYER1_OBJECT) + PROFILE_OBJECT_FORM);
+    return *ram8(((player & 1) ? game_profile.player2_object : game_profile.player1_object) + game_profile.object_form);
 }
 
 /* Normal form is 0 with the pistol and 1 with any other weapon (pickup table flag). */
 static int normal_form(int p)
 {
-    return rom8(PROFILE_ROM_WEAPON_FLAG + (*ram8(PROFILE_PLAYER_TABLE + 6 + p) & 15));
+    return rom8(game_profile.rom_weapon_flag + (*ram8(game_profile.player_table + 6 + p) & 15));
 }
 
 int cheats_set_form(int player, int form)
 {
     if (!cheats_in_game(player)) return 0;
     int p = player & 1;
-    uint32_t obj = p ? PROFILE_PLAYER2_OBJECT : PROFILE_PLAYER1_OBJECT;
+    uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
     keep_fat[p] = form == FORM_FAT;
-    ram16(PROFILE_PLAYER_TABLE + 0x10 + 2 * p, keep_fat[p] ? PROFILE_FAT_FOOD : 0);
-    *ram8(obj + PROFILE_OBJECT_FORM + 1) = (uint8_t)(form == FORM_NORMAL ? normal_form(p) : form);
+    ram16(game_profile.player_table + 0x10 + 2 * p, keep_fat[p] ? game_profile.fat_food : 0);
+    *ram8(obj + game_profile.object_form + 1) = (uint8_t)(form == FORM_NORMAL ? normal_form(p) : form);
     cheats_apply();
     return 1;
 }
@@ -114,15 +114,6 @@ int cheats_set_form(int player, int form)
    relative to the screen. The port builds such a record below the game's stack and calls the
    routine (ng_call68k) while the game waits for the VBlank, so the object is created exactly as
    the stage would. */
-/* Vehicles: object types (type*4 in the table at 0x197DC) found by spawning each type of the
-   table in Mission 1; the SV-001 record is the one Mission 1 uses (frame 6065). Several are not
-   used by Metal Slug X's missions as far as we know. */
-const CheatVehicle CHEATS_VEHICLES[CHEATS_VEHICLE_COUNT] = {
-    {0x2EC, "Metal Slug (SV-001)"}, {0x2F0, "Metal Slug (gold)"}, {0x2F4, "Camel Slug"},
-    {0x2F8, "Slug Flyer"}, {0x2FC, "Slugnoid"}, {0x300, "Ostrich Slug"}, {0x304, "Elephant Slug"},
-    {0x308, "Slug Copter"}, {0x30C, "Pod (unknown)"}, {0x310, "Green tank (unknown)"},
-    {0x314, "Mounted gun"}, {0x318, "Walker (unknown)"},
-};
 static int spawn_type = -1;
 
 /* Record [7, length 10, group 9 (none), flags 0x80 (x on screen), type, x, y]. */
@@ -135,21 +126,21 @@ int cheats_spawn_type(int type)
 
 int cheats_spawn_vehicle(int vehicle)
 {
-    return vehicle >= 0 && vehicle < CHEATS_VEHICLE_COUNT && cheats_spawn_type(CHEATS_VEHICLES[vehicle].type);
+    return vehicle >= 0 && vehicle < game_profile.n_vehicles && cheats_spawn_type(game_profile.vehicles[vehicle].type);
 }
 
 static void spawn_now(int type)
 {
     const uint8_t r[10] = {0x07, 0x0A, 0x09, 0x80, (uint8_t)(type >> 8), (uint8_t)type,
-                           PROFILE_SPAWN_X >> 8, PROFILE_SPAWN_X & 0xFF, PROFILE_SPAWN_Y >> 8, PROFILE_SPAWN_Y & 0xFF};
+                           game_profile.spawn_x >> 8, game_profile.spawn_x & 0xFF, game_profile.spawn_y >> 8, game_profile.spawn_y & 0xFF};
     uint32_t sp = ng_cpu.a[7] & ~1u, rec = sp - 0x400;
     for (int i = 0; i < 10; i++) bus_w8(rec + i, r[i]);
     uint32_t d[8] = {0}, a[8] = {0};
     a[0] = rec;
     a[5] = 0x108000;
-    a[6] = PROFILE_SPAWN_PARENT;
+    a[6] = game_profile.spawn_parent;
     a[7] = sp - 0x100;
-    ng_call68k(PROFILE_SPAWN_ROUTINE, d, a, 2000000);
+    ng_call68k(game_profile.spawn_routine, d, a, 2000000);
 }
 
 /* Every frame: keeps a fat soldier fat (food counter topped up) until he dies or the cheat is
@@ -157,16 +148,16 @@ static void spawn_now(int type)
 void cheats_frame(void)
 {
     /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
-    if (spawn_type >= 0 && ng_cpu.pc >= PROFILE_WAIT_START && ng_cpu.pc < PROFILE_WAIT_END) {
+    if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
         if (cheats_in_game(0)) spawn_now(spawn_type);
         spawn_type = -1;
     }
     for (int p = 0; p < 2; p++) {
         if (!keep_fat[p]) continue;
-        uint32_t obj = p ? PROFILE_PLAYER2_OBJECT : PROFILE_PLAYER1_OBJECT;
-        int form = *ram8(obj + PROFILE_OBJECT_FORM), pending = *ram8(obj + PROFILE_OBJECT_FORM + 1);
+        uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
+        int form = *ram8(obj + game_profile.object_form), pending = *ram8(obj + game_profile.object_form + 1);
         if (!cheats_in_game(p) || (form != FORM_FAT && pending != FORM_FAT)) { keep_fat[p] = 0; cheats_apply(); continue; }
-        ram16(PROFILE_PLAYER_TABLE + 0x10 + 2 * p, PROFILE_FAT_FOOD);
+        ram16(game_profile.player_table + 0x10 + 2 * p, game_profile.fat_food);
     }
 }
 

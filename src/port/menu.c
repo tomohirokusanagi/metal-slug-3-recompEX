@@ -45,7 +45,7 @@ typedef struct { const char *title; const int *op; int n; } Page;
     static const int name##_op[] = {__VA_ARGS__}; \
     static const Page name = {title, name##_op, (int)(sizeof name##_op / sizeof(int))}
 
-PAGE(P_START, "METAL SLUG X", OP_PLAY, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_QUIT);
+PAGE(P_START, "", OP_PLAY, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_QUIT);
 PAGE(P_PAUSE, "PAUSE", OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS,
      OP_BACK_TO_START, OP_QUIT);
 PAGE(P_SETTINGS, "SETTINGS", OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS);
@@ -216,7 +216,7 @@ static void value(int op, char *b, size_t n)
     case OP_CHEAT_PLAYER: snprintf(b, n, "< %d >", cheat_player + 1); break;
     case OP_GIVE_WEAPON: snprintf(b, n, "%s", T(cheats_weapon_name(cheat_weapon))); break;
     case OP_LIVES: snprintf(b, n, "< %d >", cheat_lives); break;
-    case OP_VEHICLE: snprintf(b, n, "%s", T(CHEATS_VEHICLES[cheat_vehicle].name)); break;
+    case OP_VEHICLE: snprintf(b, n, "%s", T(game_profile.vehicles[cheat_vehicle].name)); break;
     case OP_SOLDIER: snprintf(b, n, "< %s >", CHEATS_SOLDIER_NAME[cheats_soldier(cheat_player)]); break;
     case OP_FORM: {
         int f = cheats_form(cheat_player);
@@ -332,7 +332,7 @@ static void do_action(int op, int d)
         else fe_notify(T("Only during a mission"));
         break;
     case OP_VEHICLE:
-        if (d) cheat_vehicle = cycle(cheat_vehicle, d, CHEATS_VEHICLE_COUNT);
+        if (d) cheat_vehicle = cycle(cheat_vehicle, d, game_profile.n_vehicles);
         else if (cheats_spawn_vehicle(cheat_vehicle)) close_menu();
         else fe_notify(T("Only during a mission"));
         break;
@@ -452,8 +452,8 @@ void menu_draw(SDL_Renderer *r, int w, int h)
         SDL_RenderTexture(r, logo, NULL, &d);
         y = d.y + d.h + 14;
     } else if (at_start && m.level == 0) {
-        font_centered(r, cx, 34, font_fit_scale("METAL SLUG X", 5, vw - 24), INK_GOLD, "METAL SLUG X");
-        font_centered(r, cx, 80, 1, INK_SILVER, "SUPER VEHICLE-001");
+        font_centered(r, cx, 34, font_fit_scale(game_profile.title, 5, vw - 24), INK_GOLD, game_profile.title);
+        font_centered(r, cx, 80, 1, INK_SILVER, game_profile.subtitle);
         y = 112;
     } else {
         font_centered(r, cx, 26, 3, INK_GOLD, T(p->title));

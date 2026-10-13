@@ -165,7 +165,7 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"Type the name   Enter save   Esc cancel", "Escribe el nombre   Enter guardar   Esc cancelar"},
     {"Enter/A listen   Del/Y stop   F2 rename", "Enter/A escuchar   Supr/Y parar   F2 renombrar"},
     {"V/X rumble   </> LB/RB tab   Esc/B back", "V/X vibracion   </> LB/RB pestana   Esc/B volver"},
-    /* built-in sound names (PROFILE_SOUNDS); "Track 23" and the like are built from these words */
+    /* built-in sound names (game_profile.sounds); "Track 23" and the like are built from these words */
     {"Track", "Pista"},
     {"Effect", "Efecto"},
     {"Voice", "Voz"},
@@ -211,7 +211,7 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"or press ENTER to choose a folder.", "o pulsa ENTER para elegir una carpeta."},
     {"It works with the GOG or Steam release", "Sirve la version de GOG o Steam"},
     {"(the install folder) or a MAME set", "(carpeta instalada) o un set de MAME"},
-    {"(mslugx + neogeo, zips or files).", "(mslugx + neogeo, en zip o sueltos)."},
+    {"(the game's zip + neogeo.zip, or files).", "(zip del juego + neogeo.zip, o sueltos)."},
     {"Or copy it to the \"game\" folder", "O copialo a la carpeta \"game\""},
     {"next to the executable.", "junto al ejecutable."},
     {"ESC: quit", "ESC: salir"},

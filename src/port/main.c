@@ -1,4 +1,4 @@
-/* Metal Slug X, native port: command-line options and startup.
+/* Native port (Metal Slug X / Metal Slug 3, see ng_game): command-line options and startup.
  *
  * Usage:
  *   mslugx [GAME | --roms GAME] [--scale N] [--turbo N] [--empty-sram] [--no-audio]
@@ -54,11 +54,11 @@ extern const char program_p1_sha256[], program_bios_sha256[];
 static void usage(void)
 {
     fprintf(stderr,
-            "Usage: mslugx [GAME | --roms GAME] [--scale N] [--turbo N] [--empty-sram] [--no-audio]\n"
+            "Usage: %s [GAME | --roms GAME] [--scale N] [--turbo N] [--empty-sram] [--no-audio]\n"
             "              [--date YYYY-MM-DD-hh-mm-ss-D]\n"
-            "       mslugx --headless --frames N [--screenshots a,b,c --output FOLDER] [--script FILE]\n"
+            "       %s --headless --frames N [--screenshots a,b,c --output FOLDER] [--script FILE]\n"
             "              [--inputs FILE] [--fingerprints FILE] [--wav FILE] [--trace FILE]\n"
-            "              [--trace-io FILE FROM_US TO_US]\n");
+            "              [--trace-io FILE FROM_US TO_US]\n", ng_game->id, ng_game->id);
 }
 
 static int parse_options(int argc, char **argv, Options *o)
@@ -100,7 +100,7 @@ static int parse_options(int argc, char **argv, Options *o)
             o->has_date = 1;
             i++;
         } else if (!strcmp(a, "--version")) {
-            printf("metal-slug-x-recomp %s\n", PORT_VERSION);
+            printf("%s %s\n", ng_game->project, PORT_VERSION);
             exit(0);
         } else if (a[0] != '-' && !o->roms) o->roms = a;      /* path dropped on the executable */
         else return -1;

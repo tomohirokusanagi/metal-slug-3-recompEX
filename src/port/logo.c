@@ -35,14 +35,14 @@ static SDL_Surface *generate(void)
     static uint32_t a[NG_HEIGHT][NG_WIDTH], b[NG_HEIGHT][NG_WIDTH];
     int wait = -1;
     ng_power_on();
-    for (int f = 0; f < PROFILE_LOGO_MAX_FRAMES; f++) {
+    for (int f = 0; f < (int)game_profile.logo_max_frames; f++) {
         ng_run_frame();
-        if (wait < 0 && sprite_tile(PROFILE_LOGO_TM) == PROFILE_LOGO_TM_TILE) wait = 30;   /* let it finish sliding in */
+        if (wait < 0 && sprite_tile(game_profile.logo_tm) == game_profile.logo_tm_tile) wait = 30;   /* let it finish sliding in */
         if (wait >= 0 && wait-- == 0) break;
     }
     if (wait != -1) return NULL;
-    ng_video_capture_sprites(&a[0][0], PROFILE_LOGO_FIRST, PROFILE_LOGO_LAST);
-    ng_video_capture_sprites(&b[0][0], PROFILE_LOGO_TM, PROFILE_LOGO_TM);
+    ng_video_capture_sprites(&a[0][0], game_profile.logo_first, game_profile.logo_last);
+    ng_video_capture_sprites(&b[0][0], game_profile.logo_tm, game_profile.logo_tm);
     int x0 = NG_WIDTH, y0 = NG_HEIGHT, x1 = -1, y1 = -1;
     for (int y = 0; y < NG_HEIGHT; y++)
         for (int x = 0; x < NG_WIDTH; x++) {

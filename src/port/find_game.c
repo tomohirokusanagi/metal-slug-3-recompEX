@@ -1,20 +1,21 @@
-/* Where to look for the user's copy of Metal Slug X when no folder was given.
+/* Where to look for the user's copy of the game (ng_game) when no folder was given.
  *
  * In order:
  *  1. "game" and "roms" next to the executable: the plug-and-play folders (any layout that
  *     roms.c recognizes: the PC release's folder or files, a MAME set, zips).
  *  2. The GOG installation: the GOG installer registers each game in
- *     HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id> with "gameName" and "path" (Metal Slug X: id
- *     2046360890).
+ *     HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id> with "gameName" and "path" (ng_game->gog_id,
+ *     or any entry whose name contains the game's title).
  *  3. Steam libraries (Steam's registry path + steamapps\libraryfolders.vdf): any game folder
- *     under steamapps\common with resources\game\mslugx_game_m68k.
+ *     under steamapps\common with resources\game\<id>_game_m68k.
  *  4. The usual install folders on every drive.
  * Full recognition is done later by ng_roms_load; here it is enough that the 68000 program
  * exists.
  *
- * Paths are handled in UTF-8: the executable's manifest (mslugx.manifest) sets UTF-8 as the
+ * Paths are handled in UTF-8: the executable's manifest (port.manifest) sets UTF-8 as the
  * code page, so fopen and opendir accept them.
  */
+#include "neogeo.h"
 #include "port.h"
 
 #include <dirent.h>
@@ -26,8 +27,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
-
-#define GOG_ID L"2046360890"
 
 typedef struct {
     char (*list)[1024];
@@ -46,11 +45,11 @@ static int exists(const char *path)
     return stat(path, &st) == 0;
 }
 
-/* A PC release install folder (it contains resources\game\mslugx_game_m68k). */
+/* A PC release install folder (it contains resources\game\<id>_game_m68k). */
 static void try_install(Places *p, const char *base)
 {
     char path[1200];
-    snprintf(path, sizeof path, "%s\\resources\\game\\mslugx_game_m68k", base);
+    snprintf(path, sizeof path, "%s\\resources\\game\\%s", base, ng_game->dotemu[NG_DOTEMU_P].name);
     if (exists(path)) add(p, base);
 }
 
@@ -61,7 +60,8 @@ static int registry_path(HKEY games, const wchar_t *id, char *base, int size, in
     DWORD n = sizeof value;
     if (require_name) {
         if (RegGetValueW(games, id, L"gameName", RRF_RT_REG_SZ, NULL, value, &n) != ERROR_SUCCESS) return 0;
-        if (!wcsstr(value, L"Metal Slug X")) return 0;
+        wchar_t title[128];
+        if (MultiByteToWideChar(CP_UTF8, 0, ng_game->title, -1, title, 128) <= 0 || !wcsstr(value, title)) return 0;
         n = sizeof value;
     }
     if (RegGetValueW(games, id, L"path", RRF_RT_REG_SZ, NULL, value, &n) != ERROR_SUCCESS) return 0;
@@ -74,8 +74,9 @@ static void gog(Places *p)
     char base[1024];
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\GOG.com\\Games", 0,
                       KEY_READ | KEY_WOW64_32KEY, &games) != ERROR_SUCCESS) return;
-    if (registry_path(games, GOG_ID, base, sizeof base, 0)) try_install(p, base);
     wchar_t id[256];
+    if (MultiByteToWideChar(CP_UTF8, 0, ng_game->gog_id, -1, id, 256) > 0 && registry_path(games, id, base, sizeof base, 0))
+        try_install(p, base);
     for (DWORD i = 0;; i++) {
         DWORD n = sizeof id / sizeof id[0];
         if (RegEnumKeyExW(games, i, id, &n, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) break;
@@ -136,8 +137,8 @@ static void steam(Places *p)
 static void usual(Places *p)
 {
     static const char *const FOLDERS[] = {
-        "%c:\\GOG Games\\Metal Slug X", "%c:\\Metal Slug X",
-        "%c:\\Program Files (x86)\\GOG Galaxy\\Games\\Metal Slug X", "%c:\\Games\\Metal Slug X",
+        "%c:\\GOG Games\\%s", "%c:\\%s",
+        "%c:\\Program Files (x86)\\GOG Galaxy\\Games\\%s", "%c:\\Games\\%s",
     };
     DWORD drives = GetLogicalDrives();
     for (int u = 0; u < 26; u++) {
@@ -147,7 +148,7 @@ static void usual(Places *p)
         if (type != DRIVE_FIXED && type != DRIVE_REMOVABLE) continue;
         for (size_t h = 0; h < sizeof FOLDERS / sizeof FOLDERS[0]; h++) {
             char base[1024];
-            snprintf(base, sizeof base, FOLDERS[h], 'A' + u);
+            snprintf(base, sizeof base, FOLDERS[h], 'A' + u, ng_game->title);
             try_install(p, base);
         }
     }

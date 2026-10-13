@@ -9,7 +9,7 @@
  * Autofire: while held, button A is pressed and released automatically with a period of
  * 6, 8 or 12 frames. Measured in game (pistol sound command F7): the game does not fire more
  * than 10 times per second even if the pattern is faster, so 6 frames is the useful maximum.
- * The rest of the controls are configured in the menu or in mslugx.ini (config.c).
+ * The rest of the controls are configured in the menu or in <game id>.ini (config.c).
  *
  * Pacing (Phase 7A): without V-sync, one frame every 16.896 ms exactly (59.1856 Hz, the board).
  * With V-sync:
@@ -224,8 +224,8 @@ void fe_service(void) { test_frames = 30; }
 /* Red blood: the game reads its BLOOD option as on (profile.h). */
 void fe_apply_blood(void)
 {
-    ng_forced_read[NG_FORCED_BLOOD] = (NgForcedRead){cfg.blood && profile_supported(), PROFILE_BLOOD_WORD,
-                                                     PROFILE_BLOOD_MASK, 0x0001, 0, 0};
+    ng_forced_read[NG_FORCED_BLOOD] = (NgForcedRead){cfg.blood && profile_supported(), game_profile.blood_word,
+                                                     game_profile.blood_mask, 0x0001, 0, 0};
 }
 /* Developer menu (cheats.h): only with developer mode on and during a mission. */
 void fe_dev_menu(void)
@@ -410,7 +410,7 @@ static void SDLCALL on_folder_chosen(void *data, const char *const *list, int fi
     dialog_done = 1;
 }
 
-/* The user's copy: a folder (searched a few levels deep) or a zip; remembered in mslugx.ini. */
+/* The user's copy: a folder (searched a few levels deep) or a zip; remembered in <game id>.ini. */
 static int try_roms(const char *path, char *error, int size)
 {
     if (ng_roms_load(&ng_roms, path, error, size) != 0) return 0;
@@ -424,7 +424,7 @@ static int ask_for_game(char *error, int error_size)
 {
     SDL_Window *w;
     SDL_Renderer *r;
-    if (!SDL_CreateWindowAndRenderer("Metal Slug X", 960, 672, SDL_WINDOW_RESIZABLE, &w, &r)) return 0;
+    if (!SDL_CreateWindowAndRenderer(ng_game->title, 960, 672, SDL_WINDOW_RESIZABLE, &w, &r)) return 0;
     SDL_SetRenderLogicalPresentation(r, 320, 224, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     int found = 0, done = 0, loading = 0;
     char dropped[1024] = "";
@@ -454,11 +454,13 @@ static int ask_for_game(char *error, int error_size)
             "Your copy of the game was not found.", "",
             "Drop its folder or zip on this window,", "or press ENTER to choose a folder.", "",
             "It works with the GOG or Steam release", "(the install folder) or a MAME set",
-            "(mslugx + neogeo, zips or files).", "",
+            "(the game's zip + neogeo.zip, or files).", "",
             "Or copy it to the \"game\" folder", "next to the executable.",
         };
         SDL_SetRenderDrawColor(r, 255, 200, 64, 255);
-        SDL_RenderDebugText(r, 8, 8, "METAL SLUG X  native port v" PORT_VERSION);
+        char heading[96];
+        snprintf(heading, sizeof heading, "%s  native port v%s", game_profile.title, PORT_VERSION);
+        SDL_RenderDebugText(r, 8, 8, heading);
         SDL_SetRenderDrawColor(r, 230, 230, 230, 255);
         float y = 28;
         for (size_t i = 0; i < sizeof LINES / sizeof LINES[0]; i++, y += 10)
@@ -523,10 +525,10 @@ int window_run(const Options *o)
         return 1;
     }
     /* PD_PREF: another preferences folder (tests, without touching the user's configuration). */
-    char *pref = getenv("PD_PREF") ? NULL : SDL_GetPrefPath("ProjectoDecompile", "mslugx");
+    char *pref = getenv("PD_PREF") ? NULL : SDL_GetPrefPath("ProjectoDecompile", ng_game->id);
     snprintf(pref_dir, sizeof pref_dir, "%s", pref ? pref : getenv("PD_PREF") ? getenv("PD_PREF") : "");
     SDL_free(pref);
-    snprintf(cfg_path, sizeof cfg_path, "%smslugx.ini", pref_dir);
+    snprintf(cfg_path, sizeof cfg_path, "%s%s.ini", pref_dir, ng_game->id);
     config_defaults(&cfg);
     config_load(&cfg, cfg_path);
     lang_set(cfg.language);
@@ -549,7 +551,7 @@ int window_run(const Options *o)
 
     int height = NG_HEIGHT * cfg.scale;
     int width = cfg.aspect == ASPECT_4_3 ? height * 4 / 3 : NG_WIDTH * cfg.scale;
-    if (!SDL_CreateWindowAndRenderer("Metal Slug X", width, height, SDL_WINDOW_RESIZABLE, &window, &render)) {
+    if (!SDL_CreateWindowAndRenderer(ng_game->title, width, height, SDL_WINDOW_RESIZABLE, &window, &render)) {
         fprintf(stderr, "SDL_CreateWindowAndRenderer: %s\n", SDL_GetError());
         return 1;
     }

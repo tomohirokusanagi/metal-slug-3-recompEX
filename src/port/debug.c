@@ -43,8 +43,8 @@ void debug_enable(int active)
 {
     d.active = active;
     ng_dbg.active = active;
-    ng_dbg.wait_start = PROFILE_WAIT_START;
-    ng_dbg.wait_end = PROFILE_WAIT_END;
+    ng_dbg.wait_start = game_profile.wait_start;
+    ng_dbg.wait_end = game_profile.wait_end;
     if (!active) ng_dbg.hide = 0;
     clear_boxes();
     d.n = 0;
@@ -88,7 +88,7 @@ void debug_frame(void)
     int load = 100 - wait * 100 / NG_LINES;
     unsigned i = d.n++ % HISTORY;
     d.load[i] = (uint8_t)(load < 0 ? 0 : load);
-    d.logic[i] = ng.ram[PROFILE_RAM_FRAMES_PER_TICK];
+    d.logic[i] = ng.ram[game_profile.ram_frames_per_tick];
 }
 
 /* ------------------------------------------------------------------ drawing */

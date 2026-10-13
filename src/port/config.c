@@ -1,4 +1,4 @@
-/* mslugx.ini: simple INI format ([section], key=value, comments with ; or #).
+/* <game id>.ini (mslugx.ini, mslug3.ini): simple INI format ([section], key=value, comments with ; or #).
  *
  * Keys use SDL names (SDL_GetScancodeName: "Up", "Z", "Left Shift"...) and gamepad buttons use
  * those of SDL_GetGamepadStringForButton ("a", "b", "x", "y", "start", "back", "dpup"..., with
@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "lang.h"
+#include "neogeo.h"
 
 const char *const ACTION_KEY[ACT_COUNT] = {
     "up", "down", "left", "right", "a", "b", "c", "d", "start", "coin", "auto",
@@ -177,7 +178,7 @@ int config_save(const Config *c, const char *path)
 {
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "; Metal Slug X (native port): settings. Rewritten on exit.\n\n");
+    fprintf(f, "; %s (native port): settings. Rewritten on exit.\n\n", ng_game->title);
     fprintf(f, "[video]\n; scale: initial window size (x 224 lines)\nscale=%d\nfullscreen=%d\n",
             c->scale, c->fullscreen);
     fprintf(f, "; aspect: 4:3 (like the original monitor) or square (square pixels, 320x224)\naspect=%s\n",

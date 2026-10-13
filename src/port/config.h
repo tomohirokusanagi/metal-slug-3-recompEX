@@ -1,4 +1,4 @@
-/* User settings (mslugx.ini in the SDL preferences folder). */
+/* User settings (<game id>.ini in the SDL preferences folder). */
 #ifndef CONFIG_H
 #define CONFIG_H
 

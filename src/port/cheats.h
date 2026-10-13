@@ -14,6 +14,8 @@
 
 #include <stdint.h>
 
+#include "profile.h"
+
 /* Debug dips (word at 0x10F000, read by the game). Bit = the switch in "SET DEBUG DIP". */
 enum {
     DIP_INVINCIBLE = 0x8000,
@@ -50,9 +52,7 @@ int cheats_form(int player);
 int cheats_set_form(int player, int form);
 void cheats_frame(void);
 /* Spawning: created like the stage creates its objects, on the next VBlank wait. */
-typedef struct { uint16_t type; const char *name; } CheatVehicle;
-#define CHEATS_VEHICLE_COUNT 12
-extern const CheatVehicle CHEATS_VEHICLES[CHEATS_VEHICLE_COUNT];
+/* The vehicles are the game profile's (game_profile.vehicles). */
 int cheats_spawn_vehicle(int vehicle);
 int cheats_spawn_type(int type);         /* any stage object type (type*4), for research */             /* queued until the game waits for the VBlank */                 /* after every emulated frame (keeps the fat form) */
 

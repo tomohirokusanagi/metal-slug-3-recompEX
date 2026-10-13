@@ -56,8 +56,9 @@ static void user_save(void)
     FILE *f = fopen(u.path, "w");
     if (!f) return;
     static const uint8_t MODE[3] = {MODE_MUSIC, MODE_EFFECTS, MODE_VOICES};
-    fprintf(f, "; Metal Slug X sound names and rumble (written by the sound menu).\n"
-               "; Key: mode (00 music, 10 effects, 11 voices) and command, in hexadecimal.\n\n[names]\n");
+    fprintf(f, "; %s sound names and rumble (written by the sound menu).\n"
+               "; Key: mode (00 music, 10 effects, 11 voices) and command, in hexadecimal.\n\n[names]\n",
+            ng_game->title);
     for (int m = 0; m < 3; m++)
         for (int c = 0; c < 256; c++)
             if (u.name[m][c]) fprintf(f, "%02X%02X=%s\n", MODE[m], c, u.name[m][c]);
@@ -97,8 +98,8 @@ static void user_load(void)
 
 static const Sound *profile_sound(uint8_t mode, uint8_t cmd)
 {
-    for (int i = 0; i < PROFILE_SOUND_COUNT; i++)
-        if (PROFILE_SOUNDS[i].mode == mode && PROFILE_SOUNDS[i].command == cmd) return &PROFILE_SOUNDS[i];
+    for (int i = 0; i < (*game_profile.n_sounds); i++)
+        if (game_profile.sounds[i].mode == mode && game_profile.sounds[i].command == cmd) return &game_profile.sounds[i];
     return NULL;
 }
 
@@ -213,8 +214,8 @@ static int list_sounds(int cat, SoundKey *out, int max)
         return m.recent_count;
     }
     int n = 0;
-    for (int i = 0; i < PROFILE_SOUND_COUNT && n < max; i++)
-        if (PROFILE_SOUNDS[i].mode == CAT_MODE[cat]) out[n++] = (SoundKey){PROFILE_SOUNDS[i].mode, PROFILE_SOUNDS[i].command};
+    for (int i = 0; i < (*game_profile.n_sounds) && n < max; i++)
+        if (game_profile.sounds[i].mode == CAT_MODE[cat]) out[n++] = (SoundKey){game_profile.sounds[i].mode, game_profile.sounds[i].command};
     return n;
 }
 
