@@ -1,4 +1,6 @@
-# Port core: CPU (dispatcher + fallback), recompiled program and Neo Geo runtime.
+# Port core: CPU (dispatcher + fallback), recompiled programs, Neo Geo runtime and one executable
+# per game: mslug3 (the product) and mslugx (the regression target, only built when the Metal
+# Slug X copy is available).
 
 add_library(cpu68k STATIC cpu/dispatcher.c cpu/musashi_interpreter.c)
 target_include_directories(cpu68k PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpu)
@@ -12,63 +14,62 @@ target_link_libraries(dump_cycles PRIVATE musashi)
 add_executable(sampling_classes ${PROJECT_SOURCE_DIR}/tools/recomp68k/sampling_classes.c)
 target_link_libraries(sampling_classes PRIVATE cpu68k)
 
-# The recompiled program is generated from the user's copy and the analysis listings. Without it
-# (PD_RECOMPILED=OFF, or no ROMs / listings) the port runs the 68000 in the interpreter only:
-# that build contains no code derived from the game and is the one that can be distributed.
-option(PD_RECOMPILED "Build the recompiled program from the user's copy (personal builds)" ON)
-set(HAVE_PROGRAM OFF)
-if(PD_RECOMPILED AND EXISTS "${PD_ROMS}/mslugx_game_m68k" AND EXISTS "${PD_ANALYSIS}/listing_bios.txt")
-    set(HAVE_PROGRAM ON)
-elseif(PD_RECOMPILED)
-    message(STATUS "Recompiled program disabled: ROMs (${PD_ROMS}) or analysis listings (${PD_ANALYSIS}) are missing")
-endif()
-
-set(PD_HAVE_PROGRAM ${HAVE_PROGRAM} CACHE INTERNAL "The recompiled program is built")
-
-if(HAVE_PROGRAM)
 set(CYCLES_BIN ${CMAKE_CURRENT_BINARY_DIR}/cycles_68000.bin)
 add_custom_command(OUTPUT ${CYCLES_BIN} COMMAND dump_cycles ${CYCLES_BIN} DEPENDS dump_cycles VERBATIM)
-
-set(PROG_DIR ${CMAKE_CURRENT_BINARY_DIR}/program)
-set(PROG_C ${PROG_DIR}/program_registry.c)
-foreach(n RANGE 0 15)
-    string(LENGTH "${n}" len)
-    if(len EQUAL 1)
-        set(num "00${n}")
-    else()
-        set(num "0${n}")
-    endif()
-    list(APPEND PROG_C ${PROG_DIR}/program_${num}.c)
-endforeach()
-
-set(COVERAGE ${PD_ANALYSIS}/coverage.json)
-if(EXISTS "${PD_ANALYSIS}/coverage_mission1.json")
-    list(APPEND COVERAGE ${PD_ANALYSIS}/coverage_mission1.json)
-endif()
-
 file(GLOB RECOMP_PY ${PROJECT_SOURCE_DIR}/tools/recomp68k/*.py)
-add_custom_command(
-    OUTPUT ${PROG_C}
-    COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/recomp68k/program.py
-            --roms ${PD_ROMS}
-            --listings ${PD_ANALYSIS}/listing_p1.txt ${PD_ANALYSIS}/listing_bios.txt
-            --coverage ${COVERAGE}
-            --cycles ${CYCLES_BIN} --output ${PROG_DIR} --files 16
-    DEPENDS ${RECOMP_PY} ${CYCLES_BIN}
-    COMMENT "Recompiling the user's P1 and BIOS to C"
-    VERBATIM)
 
-# Code generated from the user's copy: it lives only in build/.
-add_library(recompiled_program STATIC ${PROG_C})
-target_link_libraries(recompiled_program PUBLIC cpu68k)
-target_compile_options(recompiled_program PRIVATE -O1 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label)
-else()
-    message(STATUS "Interpreter-only build (no code derived from the game)")
-    add_library(recompiled_program STATIC cpu/program_none.c)
-    target_link_libraries(recompiled_program PUBLIC cpu68k)
-endif()
+# The recompiled program of a game is generated from the user's copy and the analysis listings.
+# Without it (PD_RECOMPILED=OFF, or no ROMs / listings) the game runs the 68000 in the interpreter
+# only: that build contains no code derived from the game and is the one that can be distributed.
+option(PD_RECOMPILED "Build the recompiled programs from the user's copies (personal builds)" ON)
 
-# Neo Geo hardware runtime (Phase 3).
+# recompiled_<id>: the game's recompiled program, or program_none.c. Sets PD_HAVE_PROGRAM_<id>.
+function(pd_recompiled_program id roms analysis)
+    set(have OFF)
+    if(PD_RECOMPILED AND EXISTS "${roms}/${id}_game_m68k" AND EXISTS "${analysis}/listing_bios.txt")
+        set(have ON)
+    elseif(PD_RECOMPILED)
+        message(STATUS "${id}: recompiled program disabled, ROMs (${roms}) or analysis listings (${analysis}) are missing")
+    endif()
+    set(PD_HAVE_PROGRAM_${id} ${have} CACHE INTERNAL "The recompiled program of ${id} is built")
+    if(NOT have)
+        message(STATUS "${id}: interpreter-only build (no code derived from the game)")
+        add_library(recompiled_${id} STATIC cpu/program_none.c)
+        target_link_libraries(recompiled_${id} PUBLIC cpu68k)
+        return()
+    endif()
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/program_${id})
+    set(sources ${dir}/program_registry.c)
+    foreach(n RANGE 0 15)
+        string(LENGTH "${n}" len)
+        if(len EQUAL 1)
+            set(num "00${n}")
+        else()
+            set(num "0${n}")
+        endif()
+        list(APPEND sources ${dir}/program_${num}.c)
+    endforeach()
+    set(coverage ${analysis}/coverage.json)
+    if(EXISTS "${analysis}/coverage_mission1.json")
+        list(APPEND coverage ${analysis}/coverage_mission1.json)
+    endif()
+    add_custom_command(
+        OUTPUT ${sources}
+        COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/recomp68k/program.py
+                --roms ${roms} --game ${id}
+                --listings ${analysis}/listing_p1.txt ${analysis}/listing_bios.txt
+                --coverage ${coverage}
+                --cycles ${CYCLES_BIN} --output ${dir} --files 16
+        DEPENDS ${RECOMP_PY} ${CYCLES_BIN}
+        COMMENT "Recompiling the user's ${id} P1 and BIOS to C"
+        VERBATIM)
+    # Code generated from the user's copy: it lives only in build/.
+    add_library(recompiled_${id} STATIC ${sources})
+    target_link_libraries(recompiled_${id} PUBLIC cpu68k)
+    target_compile_options(recompiled_${id} PRIVATE -O1 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label)
+endfunction()
+
+# Neo Geo hardware runtime (the game comes from ng_game, defined by each executable).
 add_library(neogeo STATIC
     neogeo/bus.c neogeo/savestate.c neogeo/machine.c neogeo/roms.c neogeo/rtc.c neogeo/sha256.c
     neogeo/hashes.c neogeo/unzip.c
@@ -81,88 +82,121 @@ target_compile_options(neogeo PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra>)
 # z80.h (third party) produces its own warnings; it is compiled without them.
 set_source_files_properties(neogeo/z80_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 
-# Port executable (SDL3).
+# Port executables (SDL3).
 find_package(SDL3 CONFIG)
 if(NOT SDL3_FOUND)
     message(STATUS "Port disabled: SDL3 not found (CMAKE_PREFIX_PATH)")
     return()
 endif()
-set(PORT_SOURCES games/mslugx.c port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c games/mslugx_profile.c games/mslugx_sounds.c)
 if(WIN32)
     enable_language(RC)
-    list(APPEND PORT_SOURCES port/mslugx.rc)
 endif()
-add_executable(mslugx WIN32 ${PORT_SOURCES})
-target_include_directories(mslugx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/port)
-target_link_libraries(mslugx PRIVATE neogeo recompiled_program SDL3::SDL3)
-target_compile_options(mslugx PRIVATE -Wall -Wextra)
-# C++ runtime (for ymfm) linked statically: the executable only needs SDL3.dll.
-target_link_options(mslugx PRIVATE -static-libstdc++ -static-libgcc)
-set_target_properties(mslugx PROPERTIES LINKER_LANGUAGE CXX)
-add_custom_command(TARGET mslugx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:mslugx> $<TARGET_FILE_DIR:mslugx>
-    COMMAND_EXPAND_LISTS)
+set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c
+    port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c)
 
-# Distribution (Phase 5): cmake --install build --prefix <folder> installs the executable and SDL3.dll.
-# The executable contains code translated from the user's copy: it is for personal use.
-install(TARGETS mslugx RUNTIME DESTINATION .)
-install(FILES $<TARGET_RUNTIME_DLLS:mslugx> DESTINATION .)
+# <id>.exe: the shared frontend plus the game's descriptor and profile (src/games/<id>*.c).
+function(pd_game_executable id)
+    file(GLOB game_sources ${CMAKE_CURRENT_SOURCE_DIR}/games/${id}.c ${CMAKE_CURRENT_SOURCE_DIR}/games/${id}_*.c)
+    set(sources ${PORT_SOURCES} ${game_sources})
+    if(WIN32)
+        list(APPEND sources port/${id}.rc)
+    endif()
+    add_executable(${id} WIN32 ${sources})
+    target_include_directories(${id} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/port)
+    target_link_libraries(${id} PRIVATE neogeo recompiled_${id} SDL3::SDL3)
+    target_compile_options(${id} PRIVATE -Wall -Wextra)
+    # C++ runtime (for ymfm) linked statically: the executable only needs SDL3.dll.
+    target_link_options(${id} PRIVATE -static-libstdc++ -static-libgcc)
+    set_target_properties(${id} PROPERTIES LINKER_LANGUAGE CXX)
+    add_custom_command(TARGET ${id} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:${id}> $<TARGET_FILE_DIR:${id}>
+        COMMAND_EXPAND_LISTS)
+endfunction()
 
-# Tests: they need the user's copy (PD_ROMS).
-if(NOT EXISTS "${PD_ROMS}/mslugx_game_m68k")
-    message(STATUS "Port tests disabled: the user's copy (PD_ROMS) is missing")
+pd_recompiled_program(mslug3 "${PD_ROMS}" "${PD_ANALYSIS}")
+pd_game_executable(mslug3)
+
+# Distribution: cmake --install build --prefix <folder> installs mslug3.exe and SDL3.dll. With the
+# recompiled program the executable contains code translated from the user's copy: personal use.
+install(TARGETS mslug3 RUNTIME DESTINATION .)
+install(FILES $<TARGET_RUNTIME_DLLS:mslug3> DESTINATION .)
+
+set(PD_HAVE_MSLUGX OFF CACHE INTERNAL "The Metal Slug X regression target is built")
+if(EXISTS "${PD_MSX_ROMS}/mslugx_game_m68k")
+    set(PD_HAVE_MSLUGX ON CACHE INTERNAL "The Metal Slug X regression target is built")
+    pd_recompiled_program(mslugx "${PD_MSX_ROMS}" "${PD_MSX_ANALYSIS}")
+    pd_game_executable(mslugx)
+else()
+    message(STATUS "Metal Slug X regression target disabled: ${PD_MSX_ROMS}/mslugx_game_m68k is missing")
+endif()
+
+# ------------------------------------------------------------------ Metal Slug 3 tests
+if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
+    # The GOG copy loads, every file with its reference hash (verified), as the GOG program.
+    add_test(NAME mslug3_roms_gog COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 1 --no-audio)
+    set_tests_properties(mslug3_roms_gog PROPERTIES ENVIRONMENT "PD_ROMS_INFO=1"
+                         PASS_REGULAR_EXPRESSION "PC release files \\(DotEmu\\), GOG program, BIOS us\n"
+                         LABELS mslug3)
+else()
+    message(STATUS "Metal Slug 3 tests disabled: the user's copy (PD_ROMS) is missing")
+endif()
+
+# ------------------------------------------------------------------ Metal Slug X regression tests
+# The same tests as in the Metal Slug X port, against its copy and its MAME references (read
+# only, in PD_MSX_ROMS and PD_MSX_ANALYSIS). They guard the shared runtime.
+if(NOT PD_HAVE_MSLUGX)
     return()
 endif()
 
 # Phase 9: a MAME set (the one tools/extract_roms.py rebuilds in PD_ROMS/mame), as loose files and
 # as zips (made at test time in the build folder), loads exactly the same data as the PC release
 # files; and only the game's zip finds neogeo.zip next to it.
-if(EXISTS "${PD_ROMS}/mame/mslugx" AND EXISTS "${PD_ROMS}/mame/neogeo")
-    add_test(NAME roms_mame_folder COMMAND mslugx --roms ${PD_ROMS} --headless --frames 1 --no-audio)
-    set_tests_properties(roms_mame_folder PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${PD_ROMS}/mame")
+if(EXISTS "${PD_MSX_ROMS}/mame/mslugx" AND EXISTS "${PD_MSX_ROMS}/mame/neogeo")
+    add_test(NAME roms_mame_folder COMMAND mslugx --roms ${PD_MSX_ROMS} --headless --frames 1 --no-audio)
+    set_tests_properties(roms_mame_folder PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${PD_MSX_ROMS}/mame")
     set(ZIPS ${CMAKE_CURRENT_BINARY_DIR}/mame_zips)
     add_test(NAME roms_mame_zips_make
-             COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/zip_set.py ${PD_ROMS}/mame ${ZIPS})
+             COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/zip_set.py ${PD_MSX_ROMS}/mame ${ZIPS})
     set_tests_properties(roms_mame_zips_make PROPERTIES FIXTURES_SETUP mame_zips)
-    add_test(NAME roms_mame_zip COMMAND mslugx --roms ${PD_ROMS} --headless --frames 1 --no-audio)
+    add_test(NAME roms_mame_zip COMMAND mslugx --roms ${PD_MSX_ROMS} --headless --frames 1 --no-audio)
     set_tests_properties(roms_mame_zip PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${ZIPS}/mslugx.zip"
                          FIXTURES_REQUIRED mame_zips)
 endif()
 
 # Phase 5: a save state, loaded into a reset machine, reproduces RAM, image and audio.
 add_test(NAME savestate_roundtrip
-         COMMAND mslugx --roms ${PD_ROMS} --headless --frames 3000 --test-state 600)
+         COMMAND mslugx --roms ${PD_MSX_ROMS} --headless --frames 3000 --test-state 600)
 # Phase 6B: the sound menu is audible and, after closing it, the game stays identical.
 add_test(NAME sound_menu
-         COMMAND mslugx --roms ${PD_ROMS} --headless --frames 3000 --test-sounds)
+         COMMAND mslugx --roms ${PD_MSX_ROMS} --headless --frames 3000 --test-sounds)
 
 # Phase 4: the user's recorded game (Mission 1) replayed against MAME, with no divergences in RAM,
-# palette or image. The MAME references and the inputs live in PD_ANALYSIS/phase4 (outside the repo;
-# how to generate them: tools/verify_mission.py).
-if(EXISTS "${PD_ANALYSIS}/phase4/mission1_fingerprints_mame.txt" AND EXISTS "${PD_ANALYSIS}/phase4/mission1_inputs.txt")
+# palette or image. The MAME references and the inputs live in PD_MSX_ANALYSIS/phase4 (outside the
+# repo; how to generate them: tools/verify_mission.py).
+if(EXISTS "${PD_MSX_ANALYSIS}/phase4/mission1_fingerprints_mame.txt" AND EXISTS "${PD_MSX_ANALYSIS}/phase4/mission1_inputs.txt")
     add_test(NAME mission1_vs_mame
              COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
-                     --exe $<TARGET_FILE:mslugx> --roms ${PD_ROMS}
-                     --inputs ${PD_ANALYSIS}/phase4/mission1_inputs.txt
-                     --reference ${PD_ANALYSIS}/phase4/mission1_fingerprints_mame.txt
+                     --exe $<TARGET_FILE:mslugx> --roms ${PD_MSX_ROMS}
+                     --inputs ${PD_MSX_ANALYSIS}/phase4/mission1_inputs.txt
+                     --reference ${PD_MSX_ANALYSIS}/phase4/mission1_fingerprints_mame.txt
                      --frames 11970 --date 2026-10-11-20-28-31-0
                      --output ${CMAKE_CURRENT_BINARY_DIR}/mission1_fingerprints_port.txt)
     # Phase 9: the same with the interpreter only (the distributable build's CPU path).
     add_test(NAME mission1_interpreter_vs_mame
              COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
-                     --exe $<TARGET_FILE:mslugx> --roms ${PD_ROMS}
-                     --inputs ${PD_ANALYSIS}/phase4/mission1_inputs.txt
-                     --reference ${PD_ANALYSIS}/phase4/mission1_fingerprints_mame.txt
+                     --exe $<TARGET_FILE:mslugx> --roms ${PD_MSX_ROMS}
+                     --inputs ${PD_MSX_ANALYSIS}/phase4/mission1_inputs.txt
+                     --reference ${PD_MSX_ANALYSIS}/phase4/mission1_fingerprints_mame.txt
                      --frames 11970 --date 2026-10-11-20-28-31-0
                      --output ${CMAKE_CURRENT_BINARY_DIR}/mission1_interpreter_fingerprints_port.txt)
     set_tests_properties(mission1_interpreter_vs_mame PROPERTIES ENVIRONMENT "PD_INTERPRETER=1")
 endif()
 
 # Phase 8: scripted runs of the developers' stage select against MAME (tools/stage_run.py writes
-# the references to PD_ANALYSIS/phase8, outside the repo). Stages 2 and 6 still have known
-# differences (docs/PHASE8_STAGES.md) and are not tests yet.
+# the references to PD_MSX_ANALYSIS/phase8, outside the repo). Stages 2 and 6 still have known
+# differences (Metal Slug X port, docs/PHASE8_STAGES.md) and are not tests.
 foreach(stage 03 04 05 07 08 09 10 11 12 13)
-    set(base ${PD_ANALYSIS}/phase8/stage${stage})
+    set(base ${PD_MSX_ANALYSIS}/phase8/stage${stage})
     if(EXISTS "${base}_fingerprints.txt" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
         file(READ "${base}_date.txt" date)
         file(READ "${base}_frames.txt" frames)
@@ -170,9 +204,13 @@ foreach(stage 03 04 05 07 08 09 10 11 12 13)
         string(STRIP "${frames}" frames)
         add_test(NAME stage${stage}_vs_mame
                  COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
-                         --exe $<TARGET_FILE:mslugx> --roms ${PD_ROMS} --devmode --dips 8000
+                         --exe $<TARGET_FILE:mslugx> --roms ${PD_MSX_ROMS} --devmode --dips 8000
                          --inputs ${base}_inputs.txt --reference ${base}_fingerprints.txt
                          --frames ${frames} --date ${date}
                          --output ${CMAKE_CURRENT_BINARY_DIR}/stage${stage}_fingerprints_port.txt)
     endif()
 endforeach()
+
+get_property(msx_tests DIRECTORY PROPERTY TESTS)
+list(FILTER msx_tests EXCLUDE REGEX "^mslug3_")
+set_tests_properties(${msx_tests} PROPERTIES LABELS mslugx)
