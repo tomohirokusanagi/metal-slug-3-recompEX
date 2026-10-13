@@ -54,16 +54,32 @@ C:\Projecto Decompile\
     INSTALL.bat, env.ps1, env.bat, README.md   (copies from repo\setup\)
 repo\
   setup\        installer (setup.ps1, versions.json, env.*, sdl3_test\)
-  tools\        audit.py, check_commit.py, hooks\ (pre-commit), extract_roms.py,
-                probe_decryption.py, sma_banks.py; mame\ (MAME Lua scripts)
+  src\cpu\      dispatcher, 68000 state, Musashi fallback
+  src\neogeo\   Neo Geo runtime (bus, LSPC, RTC, scheduler, ROMs, sound), shared by both games
+  src\port\     SDL3 frontend (menus, configuration, headless mode), shared
+  src\games\    one folder per game: game.c (NgGame: ROM catalog, cartridge type),
+                profile.c (GameProfile: cheats, debug, logo), sounds.c (sound names)
+  tools\        analysis, recompiler (recomp68k\), MAME Lua scripts (mame\), verification,
+                audit.py, check_commit.py, hooks\, extract_roms.py, probe_decryption.py,
+                sma_banks.py (most take --game; default mslug3)
+  tests\        differential\ and lockstep\ (on Metal Slug X), loader\
+  external\     Musashi, ymfm, z80.h (chips)
   docs\         per-phase documentation and ROM map
 ```
+
+Build (environment active): `cmake -S repo -B repo\build -G Ninja -DCMAKE_BUILD_TYPE=Release`,
+`cmake --build repo\build`, `ctest --test-dir repo\build` (`-L mslug3` / `-L mslugx`).
+Builds `repo\build\src\mslug3.exe` and, when `C:\Projecto Decompile\roms` holds the Metal Slug X
+copy, `mslugx.exe` (regression target, never released; its MAME references are read from
+`C:\Projecto Decompile\analysis`: `PD_MSX_ROMS`, `PD_MSX_ANALYSIS`). Interpreter-only
+(distributable) build: `-B repo\build-dist -DPD_RECOMPILED=OFF`. **Before closing any change to
+shared code: all Metal Slug X tests must pass** (the user's condition: "que no se rompa el MSX").
 
 Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShell) or
 `call "C:\Projecto Decompile\MS3_Port\env.bat"` (cmd). `PD_ROOT` is the workspace,
 `PD_TOOLS` the shared tools. Verify: `MS3_Port\INSTALL.bat -VerifyOnly`.
 
-Docs: `docs/ROM_MAP.md`.
+Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`.
 
 Oracle: `python tools/probe_decryption.py program|graphics --base <any complete set> --work
 analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.py` rebuilds
@@ -74,7 +90,28 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | Phase | Status |
 |---|---|
 | Environment | **Closed** (2026-10-12). Verification 17/17 OK. ROMs copied to `roms\`. |
-| 0. Reconnaissance | **Closed** (2026-10-12), pending approval. See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
+| 0. Reconnaissance | **Closed** (2026-10-12). See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
+| 1. Import the Metal Slug X runtime with a game profile | **Closed** (2026-10-13), pending approval. See `docs/PHASE1_IMPORT.md`. `ctest`: 21/21 (interpreter-only 19/19). |
+
+### Phase 1: result
+
+Details in `docs/PHASE1_IMPORT.md`.
+
+- **Import:** the Metal Slug X port's code (commit `ba54331`), copied in one commit. Built
+  against the Metal Slug X copy it passed the same 20 tests (baseline in `repo\build-msx`).
+- **Game descriptor:**
+  - `NgGame ng_game` in `src/games/<id>/game.c` holds the DotEmu and MAME catalogs and the
+    cartridge type;
+  - `GameProfile game_profile` in `profile.c` replaces the `PROFILE_*` macros.
+  - Runtime and frontend read them; there are no Metal Slug X constants left in shared code.
+- **Two executables:**
+  - `mslug3.exe`, interpreter only for now, loads and verifies the GOG copy (test
+    `mslug3_roms_gog`);
+  - `mslugx.exe` is the regression target.
+- **Metal Slug X never broke:** 20/20 after every step. Also checked: the Metal Slug X window
+  and menu, a clean clone, and `audit.py history` against both games' ROMs.
+- **Pre-commit hook** now also rejects source files the `.gitignore` would leave out: files
+  named `<id>_*.c` matched the ROM rule and were missing from two intermediate commits.
 
 ### Phase 0: result
 
@@ -146,11 +183,17 @@ Details in `docs/ROM_MAP.md`.
 
 ## To do
 
-- [ ] Plan the next phases: import the runtime from Metal Slug X in its own phase, split the
-      game profile, and keep Metal Slug X runnable as a regression test of the generic runtime
-      (approved by the user, 2026-10-12).
-- [ ] Runtime: SMA bank table (from `analysis\phase0\sma_banks.txt`), chip ID read, 512 KB M1
-      banking, CMC fix banking (learn the rule against MAME screenshots).
+- [ ] **Phase 2 (next): Metal Slug 3 hardware in the interpreter**, so that mslug3.exe reaches
+      attract mode identical to MAME:
+  - SMA bank table (from `analysis\phase0\sma_banks.txt`) and chip ID read;
+  - P2 window over the 9 MB region;
+  - CMC fix banking (learn the rule against MAME screenshots);
+  - check the 512 KB M1 banking against MAME.
+- [ ] Analysis and recompilation for Metal Slug 3: `analyze68k.py`, `coverage.py`,
+      `program.py` and the lockstep machine model still assume Metal Slug X's layout.
+- [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
+      imported yet).
+- [ ] Sound menu: confirm Metal Slug 3's sound driver modes (`sounds.h` assumes 00/10/11).
 - [ ] Before the universal loader accepts MAME sets: find a compact description of the CMC42
       XOR stream and of the SMA address map (today they are learned maps in `analysis\`, never
       versioned). GOG/Steam copies do not need them.
