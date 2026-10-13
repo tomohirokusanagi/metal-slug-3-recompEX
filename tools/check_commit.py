@@ -5,6 +5,10 @@ Rejects the commit if any staged file:
   - is larger than 1 MB;
   - has the same SHA256 as any file under the user's ROM folder
     (including the rebuilt set in roms/mame).
+
+It also rejects it when a source file (code or docs) in the working tree is ignored by the
+whitelist .gitignore, outside the ignored folders (build*, roms...): such a file would silently
+stay out of the commit (e.g. src/games/mslug3_profile.c matched the ROM rule mslug3_*).
 """
 from __future__ import annotations
 
@@ -15,6 +19,8 @@ import sys
 from pathlib import Path
 
 LIMIT = 1 << 20
+SOURCE_SUFFIXES = {".c", ".h", ".cpp", ".ipp", ".py", ".lua", ".java", ".md", ".txt", ".cmake",
+                   ".json", ".toml", ".ps1", ".bat", ".rc", ".manifest", ".yml"}
 
 
 def git(*args: str) -> bytes:
@@ -47,8 +53,14 @@ def main() -> int:
         if match:
             problems.append(f"{n}: identical to roms/{match}")
 
+    # Ignored files only (ignored folders are listed as "folder/" and skipped).
+    for n in git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").decode().split("\0"):
+        if n and not n.endswith("/") and Path(n).suffix.lower() in SOURCE_SUFFIXES:
+            problems.append(f"{n}: source file ignored by .gitignore (rename it, or whitelist it on purpose)")
+
     if problems:
-        print("pre-commit: REJECTED (rule 1: the repo never contains ROMs or extracted data)")
+        print("pre-commit: REJECTED (rule 1: the repo never contains ROMs or extracted data;"
+              " no source file may be left out by the .gitignore)")
         for p in problems:
             print("   " + p)
         return 1
