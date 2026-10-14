@@ -14,6 +14,13 @@ target_link_libraries(dump_cycles PRIVATE musashi)
 add_executable(sampling_classes ${PROJECT_SOURCE_DIR}/tools/recomp68k/sampling_classes.c)
 target_link_libraries(sampling_classes PRIVATE cpu68k)
 
+# YM2610 probe player: the port's chip on a tools/mame/ym_probe.lua script (docs/ADPCM_B.md).
+add_executable(ym_probe ${PROJECT_SOURCE_DIR}/tools/ymprobe/ym_probe.c neogeo/ym2610.cpp)
+target_include_directories(ym_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/neogeo)
+target_link_libraries(ym_probe PRIVATE ymfm)
+target_link_options(ym_probe PRIVATE -static-libstdc++ -static-libgcc)
+set_target_properties(ym_probe PROPERTIES LINKER_LANGUAGE CXX)
+
 set(CYCLES_BIN ${CMAKE_CURRENT_BINARY_DIR}/cycles_68000.bin)
 add_custom_command(OUTPUT ${CYCLES_BIN} COMMAND dump_cycles ${CYCLES_BIN} DEPENDS dump_cycles VERBATIM)
 file(GLOB RECOMP_PY ${PROJECT_SOURCE_DIR}/tools/recomp68k/*.py)
@@ -159,21 +166,33 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
             set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3)
         endif()
     endforeach()
-    # The attract mode's audio, sample for sample against MAME's -wavwrite (mame_run.py --wav).
-    # The game run is not a test yet: its ADPCM-B differs (docs/PHASE2_HARDWARE.md).
-    set(base ${PD_ANALYSIS}/phase2/attract)
-    if(EXISTS "${base}_mame.wav" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
-        file(READ "${base}_date.txt" date)
-        file(READ "${base}_frames.txt" frames)
-        string(STRIP "${date}" date)
-        string(STRIP "${frames}" frames)
-        add_test(NAME mslug3_attract_audio_vs_mame
-                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
-                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
-                         --inputs ${base}_inputs.txt --reference ${base}_mame.wav
-                         --frames ${frames} --date ${date}
-                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_attract_port.wav)
-        set_tests_properties(mslug3_attract_audio_vs_mame PROPERTIES LABELS mslug3)
+    # The same runs' audio, sample for sample against MAME's -wavwrite (mame_run.py --wav).
+    foreach(run attract start)
+        set(base ${PD_ANALYSIS}/phase2/${run})
+        if(EXISTS "${base}_mame.wav" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
+            file(READ "${base}_date.txt" date)
+            file(READ "${base}_frames.txt" frames)
+            string(STRIP "${date}" date)
+            string(STRIP "${frames}" frames)
+            add_test(NAME mslug3_${run}_audio_vs_mame
+                     COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                             --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                             --inputs ${base}_inputs.txt --reference ${base}_mame.wav
+                             --frames ${frames} --date ${date}
+                             --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_port.wav)
+            set_tests_properties(mslug3_${run}_audio_vs_mame PROPERTIES LABELS mslug3)
+        endif()
+    endforeach()
+    # The YM2610 probes behind the ADPCM-B changes to ymfm (docs/ADPCM_B.md): the port's chip
+    # against MAME driving the chip directly (tools/mame/ym_probe.lua).
+    set(probes ${PD_ANALYSIS}/phase2/adpcmb)
+    if(EXISTS "${probes}/probe4_mame.wav")
+        add_test(NAME mslug3_adpcmb_probes_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/ymprobe/verify_probes.py
+                         --exe $<TARGET_FILE:ym_probe> --rom ${PD_ROMS}/mslug3_adpcm --dir ${probes}
+                         --out ${CMAKE_CURRENT_BINARY_DIR}/ym_probes probe1 probe2 probe3 probe4)
+        set_tests_properties(mslug3_adpcmb_probes_vs_mame PROPERTIES LABELS mslug3
+                             PASS_REGULAR_EXPRESSION "ALL PROBES IDENTICAL")
     endif()
 else()
     message(STATUS "Metal Slug 3 tests disabled: the user's copy (PD_ROMS) is missing")
