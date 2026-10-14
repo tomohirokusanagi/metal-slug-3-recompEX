@@ -362,7 +362,7 @@ static void count_end_frame(void)
     count_frame = 0;
 }
 
-/* PD_WATCH_PC=hex[,first_frame]: logs every execution of that address (frame, return address,
+/* PD_WATCH_PC=hex[,first_frame]: logs every execution of that address (frame, cycle, return address,
    D0-D7, A0-A6) to stdout, all through the interpreter (research). */
 static uint32_t watch_pc;
 static unsigned long long watch_from;
@@ -371,7 +371,7 @@ static void watch_instr(const Cpu68k *c)
 {
     if (c->pc != watch_pc || ng.frames < watch_from) return;
     uint32_t sp = c->a[7];
-    printf("W f=%llu ret=%06X", (unsigned long long)ng.frames, bus_r32(sp));
+    printf("W f=%llu c=%lld ret=%06X", (unsigned long long)ng.frames, (long long)c->cycles, bus_r32(sp));
     for (int i = 0; i < 8; i++) printf(" D%d=%08X", i, c->d[i]);
     for (int i = 0; i < 7; i++) printf(" A%d=%08X", i, c->a[i]);
     printf(" [A0]=");
