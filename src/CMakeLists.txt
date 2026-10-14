@@ -138,6 +138,26 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
     set_tests_properties(mslug3_roms_gog PROPERTIES ENVIRONMENT "PD_ROMS_INFO=1"
                          PASS_REGULAR_EXPRESSION "PC release files \\(DotEmu\\), GOG program, BIOS us\n"
                          LABELS mslug3)
+
+    # Phase 2: scripted runs against MAME (tools/mame_run.py writes the references to
+    # PD_ANALYSIS/phase2, outside the repo). attract: power-on with empty NVRAM (the first boot
+    # ends with a watchdog reset), BIOS and the attract demo.
+    foreach(run attract)
+        set(base ${PD_ANALYSIS}/phase2/${run})
+        if(EXISTS "${base}_fingerprints.txt" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
+            file(READ "${base}_date.txt" date)
+            file(READ "${base}_frames.txt" frames)
+            string(STRIP "${date}" date)
+            string(STRIP "${frames}" frames)
+            add_test(NAME mslug3_${run}_vs_mame
+                     COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
+                             --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                             --inputs ${base}_inputs.txt --reference ${base}_fingerprints.txt
+                             --frames ${frames} --date ${date}
+                             --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_fingerprints_port.txt)
+            set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3)
+        endif()
+    endforeach()
 else()
     message(STATUS "Metal Slug 3 tests disabled: the user's copy (PD_ROMS) is missing")
 endif()
