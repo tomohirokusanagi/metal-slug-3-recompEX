@@ -17,7 +17,10 @@ Built-in scripts (--script):
 
 Usage:
   python mame_run.py --game mslug3 --script attract --frames 10000 --out DIR [--name NAME]
-                     [--replay] [--screenshots LIST] [--debug]
+                     [--replay] [--screenshots LIST] [--debug] [--wav]
+
+--wav also writes the audio, <out>/<name>[_replay]_mame.wav (-wavwrite at the port's 55 555 Hz,
+tools/verify_audio.py compares it).
 
 --replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
 pass through (PD_DUMP_V, PD_DUMP_VRAM, PD_EXTRA_SCRIPT...). The MAME set comes from
@@ -40,7 +43,7 @@ FPS = 59.1856
 
 # Frames (screen:frame_number()) of the menu steps; checked with screenshots in MAME.
 START = {
-    "mslug3": [(1800, 1805, "coin1"), (1900, 1905, "start1"), (2200, 2205, "a")],
+    "mslug3": [(1800, 1805, "coin1"), (1900, 1905, "start1"), (2200, 2205, "a"), (2450, 2455, "a")],
 }
 
 
@@ -89,6 +92,7 @@ def main() -> int:
                     help="play the existing recording back (same run, same clock) into <name>_replay_*.txt")
     ap.add_argument("--debug", action="store_true", help="run MAME with its debugger (cycles.lua traces)")
     ap.add_argument("--screenshots", help="frames to capture in MAME (comma-separated), to <out>/shots")
+    ap.add_argument("--wav", action="store_true", help="record the audio too (-wavwrite, 55 555 Hz)")
     a = ap.parse_args()
 
     name = a.name or Path(a.script).stem
@@ -122,6 +126,8 @@ def main() -> int:
            "-snapshot_directory", str(a.out / "shots"), "-input_directory", str(a.out)]
     if a.debug:
         cmd += ["-debug", "-debugger", "none"]
+    if a.wav:
+        cmd += ["-samplerate", "55555", "-wavwrite", f"{out}_mame.wav"]
     if a.replay:
         cmd += ["-playback", f"{name}.inp", "-exit_after_playback"]
     else:
