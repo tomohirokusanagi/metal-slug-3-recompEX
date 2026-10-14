@@ -4,42 +4,71 @@
 #include <stdlib.h>
 #include <string.h>
 
-static uint8_t p[0x500000];      /* P1 + P2 as seen by the 68000 (big-endian) */
+#include "neogeo.h"
+
+static uint8_t *p;               /* P1 + P2 as seen by the 68000 (big-endian) */
+static size_t p_size;
 static uint8_t bios[0x20000];
 static Machine *m;
 
-static void load(const char *path, uint8_t *dst, size_t n)
+static uint8_t *load(const char *path, uint8_t *dst, size_t *n)
 {
     FILE *f = fopen(path, "rb");
-    if (!f || fread(dst, 1, n, f) != n) { fprintf(stderr, "Could not read %s\n", path); exit(2); }
+    if (!f) { fprintf(stderr, "Could not read %s\n", path); exit(2); }
+    if (!dst) {                  /* whole file */
+        fseek(f, 0, SEEK_END);
+        *n = (size_t)ftell(f);
+        fseek(f, 0, SEEK_SET);
+        dst = malloc(*n);
+    }
+    if (!dst || fread(dst, 1, *n, f) != *n) { fprintf(stderr, "Could not read %s\n", path); exit(2); }
     fclose(f);
-    for (size_t i = 0; i < n; i += 2) { uint8_t t = dst[i]; dst[i] = dst[i + 1]; dst[i + 1] = t; }
+    for (size_t i = 0; i < *n; i += 2) { uint8_t t = dst[i]; dst[i] = dst[i + 1]; dst[i + 1] = t; }
+    return dst;
 }
 
 void mach_load_roms(const char *path_p, const char *path_bios)
 {
-    load(path_p, p, sizeof p);
-    load(path_bios, bios, sizeof bios);
+    size_t n = sizeof bios;
+    p = load(path_p, NULL, &p_size);
+    load(path_bios, bios, &n);
 }
 
 void mach_init(Machine *mq, const int64_t *cycles)
 {
     memset(mq, 0, sizeof *mq);
+    mq->p2_base = 0x100000;      /* bank 0 (NEO-SMA: table offset 0) */
     mq->cycles = cycles;
+}
+
+/* ---------------------------------------------------------------- P2 banks */
+static uint32_t altera_base(int b) { return (size_t)(b + 1) * 0x100000 < p_size ? (uint32_t)(b + 1) * 0x100000 : 0x100000; }
+
+static uint32_t sma_base(uint16_t v)
+{
+    uint32_t n = 0;
+    for (int i = 0; i < 6; i++) n |= (uint32_t)((v >> ng_game->sma_bank_bits[i]) & 1) << i;
+    uint32_t base = 0x100000 + ng_game->sma_banks[n];
+    return base + 0x100000 <= p_size ? base : 0x100000;
 }
 
 void mach_use(Machine *mq) { m = mq; }
 
-void mach_from_dump(Machine *mq, const uint8_t vectors[128], const uint8_t window[16],
+void mach_from_dump(Machine *mq, const uint8_t vectors[128], const uint8_t window[16], int64_t bank_value,
                     const uint8_t *ram, const uint8_t *sram, const uint8_t *palette)
 {
     memcpy(mq->ram, ram, sizeof mq->ram);
     memcpy(mq->sram, sram, sizeof mq->sram);
     memcpy(mq->palette, palette, sizeof mq->palette);
     mq->cart_vectors = memcmp(vectors, bios, 128) != 0;
-    mq->bank = 0;
-    for (int b = 0; b < 4; b++)
-        if (memcmp(window, p + (size_t)(b + 1) * 0x100000, 16) == 0) { mq->bank = b; break; }
+    mq->p2_base = 0x100000;
+    if (ng_game->cart == NG_CART_SMA && bank_value >= 0) {
+        mq->p2_base = sma_base((uint16_t)bank_value);
+    } else {
+        for (int b = 0; b < 4; b++)
+            if (memcmp(window, p + altera_base(b), 16) == 0) { mq->p2_base = altera_base(b); break; }
+    }
+    if (memcmp(window, p + mq->p2_base, 16) != 0) { fprintf(stderr, "dump: P2 bank not found\n"); exit(2); }
 }
 
 /* ---------------------------------------------------------------- protection (ROM_MAP.md) */
@@ -87,9 +116,10 @@ uint32_t mach_r16(uint32_t a)
     if (a < 0x100000) return (uint32_t)p[a] << 8 | p[a + 1];
     if (a < 0x200000) { a &= 0xFFFF; return (uint32_t)m->ram[a] << 8 | m->ram[a + 1]; }
     if (a < 0x300000) {
-        if (a >= 0x2FFFE0 && a <= 0x2FFFEF) return prot_r();
-        uint32_t o = (uint32_t)(m->bank + 1) * 0x100000 + (a - 0x200000);
-        return o + 1 < sizeof p ? ((uint32_t)p[o] << 8 | p[o + 1]) : 0xFFFF;
+        if (ng_game->cart == NG_CART_ALTERA_MSLUGX && a >= 0x2FFFE0 && a <= 0x2FFFEF) return prot_r();
+        if (ng_game->cart == NG_CART_SMA && a == ng_game->sma_id_addr) return ng_game->sma_id;
+        uint32_t o = m->p2_base + (a - 0x200000);
+        return o + 1 < p_size ? ((uint32_t)p[o] << 8 | p[o + 1]) : 0xFFFF;
     }
     if (a < 0x3C0000) return 0xFFFF;                     /* inputs: nothing pressed */
     if (a < 0x3E0000) {
@@ -117,8 +147,12 @@ void mach_w16(uint32_t a, uint32_t v)
     a &= 0xFFFFFE;
     v &= 0xFFFF;
     if (a >= 0x100000 && a < 0x200000) { a &= 0xFFFF; m->ram[a] = (uint8_t)(v >> 8); m->ram[a + 1] = (uint8_t)v; return; }
-    if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_w(a - 0x2FFFE0, (uint16_t)v); return; }
-    if (a >= 0x2FFFF0 && a <= 0x2FFFFF) { int b = v & 7; m->bank = (b + 1) * 0x100000 < (int)sizeof p ? b : 0; return; }
+    if (ng_game->cart == NG_CART_SMA) {
+        if (a == ng_game->sma_bank_reg) m->p2_base = sma_base((uint16_t)v);
+    } else {
+        if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_w(a - 0x2FFFE0, (uint16_t)v); return; }
+        if (a >= 0x2FFFF0 && a <= 0x2FFFFF) { m->p2_base = altera_base(v & 7); return; }
+    }
     if (a >= 0x3A0000 && a < 0x3C0000) {                 /* system latch (odd byte) */
         uint32_t off = (a & 0x1F) >> 1;
         if ((off & 7) == 1) m->cart_vectors = (off >> 3) & 1;
