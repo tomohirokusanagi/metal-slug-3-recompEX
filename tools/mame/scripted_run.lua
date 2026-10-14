@@ -17,6 +17,12 @@
 -- The MVS edge connector has no SELECT button in MAME: select1 clears the P1 SELECT bit
 -- (0x380000, bit 1 of the high byte) in the 68000's reads, before inputs.lua records them.
 
+-- MAME runs the autoboot script again after a soft reset (the watchdog): the taps and notifiers
+-- of the first run stay installed, so a second run must do nothing (it would also truncate the
+-- output files).
+if pd_scripted_run_loaded then return end
+pd_scripted_run_loaded = true
+
 local cpu = manager.machine.devices[":maincpu"]
 local mem = cpu.spaces["program"]
 local scr = manager.machine.screens[":screen"]

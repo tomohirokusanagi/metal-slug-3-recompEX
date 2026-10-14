@@ -1,0 +1,143 @@
+"""Scripted MAME runs: the references the port is compared with (tools/verify_mission.py).
+
+Runs a game in MAME 0.289 from an input script (tools/mame/scripted_run.lua), recording it, and
+writes:
+
+  <out>/<name>_script.txt        the input script (port headless format)
+  <out>/<name>_inputs.txt        input changes recorded by inputs.lua (port --inputs)
+  <out>/<name>_fingerprints.txt  MAME fingerprints (V, F, E lines)
+  <out>/<name>.inp               the MAME recording (plays the same run back, with its clock)
+  <out>/<name>_date.txt          clock date of the recording (port --date)
+  <out>/<name>_frames.txt        frames the port must run to cover the whole MAME run
+
+Built-in scripts (--script):
+  attract   no inputs: boot, BIOS and the attract demo
+  start     coin, START, the first soldier, then a simple bot (mostly right, firing)
+  FILE      any script in the port's headless format ("<from> <to> token..." per line)
+
+Usage:
+  python mame_run.py --game mslug3 --script attract --frames 10000 --out DIR [--name NAME]
+                     [--replay] [--screenshots LIST] [--debug]
+
+--replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
+pass through (PD_DUMP_V, PD_DUMP_VRAM, PD_EXTRA_SCRIPT...). The MAME set comes from
+<workspace>/roms/mame (tools/extract_roms.py rebuilds it from the user's copy). Metal Slug X's
+per-stage runs are tools/stage_run.py.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
+FPS = 59.1856
+
+# Frames (screen:frame_number()) of the menu steps; checked with screenshots in MAME.
+START = {
+    "mslug3": [(1800, 1805, "coin1"), (1900, 1905, "start1"), (2200, 2205, "a")],
+}
+
+
+def bot(first: int, frames: int) -> list[str]:
+    lines = ["# bot: mostly right, firing; jumps, grenades and some up/left"]
+    period = 240
+    for s in range(first, frames, period):
+        lines.append(f"{s} {s + 199} right")
+        lines.append(f"{s + 215} {s + 235} left")
+        for k in range(0, period, 6):
+            lines.append(f"{s + k} {s + k + 2} a")
+        lines.append(f"{s + 40} {s + 47} b")
+        lines.append(f"{s + 130} {s + 137} b")
+        if (s // period) % 2:
+            lines.append(f"{s + 100} {s + 103} c")
+            lines.append(f"{s + 160} {s + 190} up")
+    return lines
+
+
+def build_script(game: str, script: str, frames: int) -> str:
+    if script == "attract":
+        return "# attract mode: no inputs\n"
+    if script == "start":
+        steps = START[game]
+        lines = [f"{a} {b} {k}" for a, b, k in steps]
+        return "\n".join(lines + bot(steps[-1][1] + 600, frames)) + "\n"
+    return Path(script).read_text(encoding="utf-8")
+
+
+def inp_date(inp: Path) -> str:
+    """Clock date of a MAME recording: the header's base time (seconds since 1970) in local time,
+    which is how MAME starts the uPD4990A when it plays the recording back."""
+    base = int.from_bytes(inp.read_bytes()[8:16], "little")
+    t = datetime.datetime.fromtimestamp(base)
+    return t.strftime("%Y-%m-%d-%H-%M-%S") + f"-{t.isoweekday() % 7}"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--game", default="mslug3", help="MAME machine (mslug3, mslugx)")
+    ap.add_argument("--script", required=True, help="attract, start or a script file")
+    ap.add_argument("--frames", type=int, default=10000)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--name", help="file prefix (default: the script name)")
+    ap.add_argument("--replay", action="store_true",
+                    help="play the existing recording back (same run, same clock) into <name>_replay_*.txt")
+    ap.add_argument("--debug", action="store_true", help="run MAME with its debugger (cycles.lua traces)")
+    ap.add_argument("--screenshots", help="frames to capture in MAME (comma-separated), to <out>/shots")
+    a = ap.parse_args()
+
+    name = a.name or Path(a.script).stem
+    a.out = a.out.resolve()                         # MAME runs in its own folder
+    a.out.mkdir(parents=True, exist_ok=True)
+    base = a.out / name
+    script = Path(f"{base}_script.txt")
+    out = Path(f"{base}_replay" if a.replay else str(base))
+    if not a.replay:
+        script.write_text(build_script(a.game, a.script, a.frames), encoding="utf-8")
+
+    work = a.out / f"_mame_{name}{'_r' if a.replay else ''}"
+    if work.exists():
+        shutil.rmtree(work)
+    (work / "nvram").mkdir(parents=True)
+    tools = Path(os.environ["PD_TOOLS"]) if os.environ.get("PD_TOOLS") else ROOT / "tools"
+    if not (tools / "mame").is_dir():
+        tools = ROOT.parent / "tools"
+    mame = tools / "mame" / "mame.exe"
+    env = dict(os.environ, PD_RUN_SCRIPT=str(script),
+               PD_FINGERPRINTS_SCRIPT=str(REPO / "tools" / "mame" / "fingerprints.lua"),
+               PD_INPUTS_SCRIPT=str(REPO / "tools" / "mame" / "inputs.lua"),
+               PD_FINGERPRINTS=f"{out}_fingerprints.txt", PD_INPUTS=f"{out}_inputs.txt", PD_PIXELS="1")
+    if a.screenshots:
+        env.update(PD_SCREENSHOTS_SCRIPT=str(REPO / "tools" / "mame" / "screenshots.lua"),
+                   PD_SCREENSHOT_FRAMES=a.screenshots, PD_PREFIX=name)
+    cmd = [str(mame), a.game, "-bios", "us", "-rompath", str(ROOT / "roms" / "mame"),
+           "-video", "none", "-sound", "none", "-nothrottle",
+           "-autoboot_script", str(REPO / "tools" / "mame" / "scripted_run.lua"),
+           "-cfg_directory", str(work / "cfg"), "-nvram_directory", str(work / "nvram"),
+           "-snapshot_directory", str(a.out / "shots"), "-input_directory", str(a.out)]
+    if a.debug:
+        cmd += ["-debug", "-debugger", "none"]
+    if a.replay:
+        cmd += ["-playback", f"{name}.inp", "-exit_after_playback"]
+    else:
+        seconds = round(a.frames / FPS)
+        cmd += ["-record", f"{name}.inp", "-seconds_to_run", str(seconds)]
+        # Frames the port must run to cover every MAME VBlank (MAME stops after `seconds`).
+        Path(f"{base}_frames.txt").write_text(str(int(seconds * FPS) + 5), encoding="utf-8")
+    r = subprocess.run(cmd, cwd=mame.parent, env=env, capture_output=True, text=True)
+    shutil.rmtree(work, ignore_errors=True)
+    if r.returncode == 0 and not a.replay:
+        Path(f"{base}_date.txt").write_text(inp_date(a.out / f"{name}.inp"), encoding="utf-8")
+    print(f"{a.game} {name}: MAME exit {r.returncode}{' (replay)' if a.replay else ''}")
+    if r.returncode != 0:
+        print(r.stdout[-2000:], r.stderr[-2000:])
+    return r.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

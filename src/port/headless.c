@@ -282,9 +282,16 @@ static void fingerprint_vblank(void)
             if (end == p) break;
             if (v == n_vblanks) {
                 char path[1200];
-                snprintf(path, sizeof path, "%s/ram_port_v%06llu.bin", getenv("PD_DUMP_DIR") ? getenv("PD_DUMP_DIR") : ".", v);
+                const char *dir = getenv("PD_DUMP_DIR") ? getenv("PD_DUMP_DIR") : ".";
+                snprintf(path, sizeof path, "%s/ram_port_v%06llu.bin", dir, v);
                 FILE *f = fopen(path, "wb");
                 if (f) { fwrite(ng.ram, 1, sizeof ng.ram, f); fclose(f); }
+                /* PD_DUMP_VRAM: also the LSPC VRAM (big-endian words), as fingerprints.lua does */
+                snprintf(path, sizeof path, "%s/vram_port_v%06llu.bin", dir, v);
+                if (getenv("PD_DUMP_VRAM") && (f = fopen(path, "wb"))) {
+                    for (size_t i = 0; i < sizeof ng.vram / 2; i++) { fputc(ng.vram[i] >> 8, f); fputc(ng.vram[i] & 0xFF, f); }
+                    fclose(f);
+                }
             }
             p = *end == ',' ? end + 1 : end;
         }
