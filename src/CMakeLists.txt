@@ -56,10 +56,9 @@ function(pd_recompiled_program id roms analysis)
         endif()
         list(APPEND sources ${dir}/program_${num}.c)
     endforeach()
-    set(coverage ${analysis}/coverage.json)
-    if(EXISTS "${analysis}/coverage_mission1.json")
-        list(APPEND coverage ${analysis}/coverage_mission1.json)
-    endif()
+    # MAME coverage (tools/coverage.py): Metal Slug X's coverage.json and coverage_mission1.json,
+    # Metal Slug 3's phase3/coverage_*.json (one per recorded run).
+    file(GLOB coverage ${analysis}/coverage.json ${analysis}/coverage_*.json ${analysis}/phase3/coverage_*.json)
     add_custom_command(
         OUTPUT ${sources}
         COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/recomp68k/program.py
