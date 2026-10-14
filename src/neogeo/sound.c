@@ -37,9 +37,13 @@
 #define MASTER_PER_YM 3
 /* Samples: MAME generates the YM2610 stream at exactly 55 555 Hz (the frequency is an integer),
    not at 8 MHz / 144 = 55 555.55 Hz. Since each sample advances the YM state (envelopes,
-   ADPCM), the same cadence is used: sample k ends at ceil((k + 1) * 24e6 / 55 555). */
+   ADPCM), the same cadence is used: sample k ends at ceil((k + 1) * 24e6 / 55 555) +
+   SAMPLE_PHASE. The phase (one Z80 T-state) places the Z80's YM writes on the same side of the
+   sample boundaries as in MAME: measured on Metal Slug 3's attract mode, whose audio is then
+   identical to MAME's -wavwrite sample for sample (a key-on falls within 0.25 us of a boundary). */
 #define SAMPLE_HZ 55555
 #define MASTER_HZ 24000000
+#define SAMPLE_PHASE 6
 #define Z80_RETN_LAST_STEP 1218          /* z80.h decoder steps (see tick_z80) */
 #define Z80_RETI_LAST_STEP 1252
 #define FINE_WINDOW 600                  /* 68000 cycles = 50 us */
@@ -96,8 +100,11 @@ static void sample(void)
     if (!ng_audio_enabled) return;
     /* MAME mix (neogeo_stereo): SSG x0.84 to both channels; FM left/right x0.98. */
     uint32_t i = s.write_pos % AUDIO_CAP;
-    s.audio[i][0] = saturate(0.98 * o[0] + 0.84 * o[2]);
-    s.audio[i][1] = saturate(0.98 * o[1] + 0.84 * o[2]);
+    /* in single precision on samples normalised to +-1, as MAME's sound streams (a double
+       product differs by one unit in about 0.01 % of the samples) */
+    float fm_l = (float)o[0] / 32768.0f, fm_r = (float)o[1] / 32768.0f, ssg = (float)o[2] / 32768.0f;
+    s.audio[i][0] = saturate((fm_l * 0.98f + ssg * 0.84f) * 32768.0f);
+    s.audio[i][1] = saturate((fm_r * 0.98f + ssg * 0.84f) * 32768.0f);
     s.write_pos++;
     if (s.write_pos - s.read_pos > AUDIO_CAP) s.read_pos = s.write_pos - AUDIO_CAP;   /* drop the old data */
 }
@@ -224,7 +231,7 @@ static void peripherals_until(int64_t t)
         } else {
             sample();
             s.n_samples++;
-            s.next_sample = ((s.n_samples + 1) * MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ;
+            s.next_sample = ((s.n_samples + 1) * MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ + SAMPLE_PHASE;
         }
     }
 }
@@ -345,7 +352,7 @@ void ng_sound_init(void)
        sets them before using them. */
     s.bank[0] = 0x1E; s.bank[1] = 0x0E; s.bank[2] = 0x06; s.bank[3] = 0x02;
     s.timer[0] = s.timer[1] = -1;
-    s.next_sample = (MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ;
+    s.next_sample = (MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ + SAMPLE_PHASE;
     ym_reset();
 }
 
