@@ -141,8 +141,9 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
 
     # Phase 2: scripted runs against MAME (tools/mame_run.py writes the references to
     # PD_ANALYSIS/phase2, outside the repo). attract: power-on with empty NVRAM (the first boot
-    # ends with a watchdog reset), BIOS and the attract demo.
-    foreach(run attract)
+    # ends with a watchdog reset), BIOS and the attract demo. start: a credit, START, soldier
+    # select and Mission 1 with a simple bot until game over.
+    foreach(run attract start)
         set(base ${PD_ANALYSIS}/phase2/${run})
         if(EXISTS "${base}_fingerprints.txt" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
             file(READ "${base}_date.txt" date)
@@ -158,6 +159,22 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
             set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3)
         endif()
     endforeach()
+    # The attract mode's audio, sample for sample against MAME's -wavwrite (mame_run.py --wav).
+    # The game run is not a test yet: its ADPCM-B differs (docs/PHASE2_HARDWARE.md).
+    set(base ${PD_ANALYSIS}/phase2/attract)
+    if(EXISTS "${base}_mame.wav" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
+        file(READ "${base}_date.txt" date)
+        file(READ "${base}_frames.txt" frames)
+        string(STRIP "${date}" date)
+        string(STRIP "${frames}" frames)
+        add_test(NAME mslug3_attract_audio_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                         --inputs ${base}_inputs.txt --reference ${base}_mame.wav
+                         --frames ${frames} --date ${date}
+                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_attract_port.wav)
+        set_tests_properties(mslug3_attract_audio_vs_mame PROPERTIES LABELS mslug3)
+    endif()
 else()
     message(STATUS "Metal Slug 3 tests disabled: the user's copy (PD_ROMS) is missing")
 endif()
