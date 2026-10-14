@@ -313,3 +313,26 @@ void ng_sound_init(void)
     s.next_sample = (MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ;
     ym_reset();
 }
+
+/* As MAME's soft reset (checked with tools/mame/trace_ym.lua after Metal Slug 3's first-boot
+   watchdog reset): the Z80 restarts at 0 with interrupts off (IM 0, I and R cleared) but keeps
+   its other registers and its RAM; the YM2610 is reset; the command latch is acknowledged and the
+   NMI disabled (MAME's machine_reset); the NEO-ZMC banks, the reply, the clocks and the audio
+   stream go on. In MAME's audio the reset chip also produces one sample more than the sample
+   clock accounts for (its envelope and ADPCM-A phase, and the length of the stream, only match
+   the -wavwrite output that way). */
+void ng_sound_reset(void)
+{
+    z80_t z = s.z80;
+    s.pins = z80_reset(&s.z80);
+    s.z80.af = z.af; s.z80.bc = z.bc; s.z80.de = z.de; s.z80.hl = z.hl;
+    s.z80.ix = z.ix; s.z80.iy = z.iy; s.z80.sp = z.sp;
+    s.z80.af2 = z.af2; s.z80.bc2 = z.bc2; s.z80.de2 = z.de2; s.z80.hl2 = z.hl2;
+    s.pending = 0;
+    s.nmi_enabled = 0;
+    s.irq_ym = 0;
+    s.timer[0] = s.timer[1] = -1;
+    s.busy_end = 0;
+    ym_reset();
+    sample();                            /* MAME's stream emits one more sample (see above) */
+}

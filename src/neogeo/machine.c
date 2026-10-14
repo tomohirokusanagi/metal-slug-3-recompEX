@@ -108,7 +108,7 @@ static void watchdog_reset(void)
             (unsigned long long)ng.frames, ng_cpu.pc);
     ng_cpu.cycles = ng.watchdog - 2;     /* MAME's restart point (see the top of the file) */
     ng_bus_init();
-    ng_sound_init();             /* the watchdog reset affects the whole machine */
+    ng_sound_reset();            /* the watchdog reset affects the whole machine */
     ng.irq2_control = 0;
     ng.irq2_when = -1;
     ng.video_offset = -1;

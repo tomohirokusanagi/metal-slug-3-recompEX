@@ -254,6 +254,8 @@ int ng_rtc_tp(void);
 int ng_rtc_data(void);
 
 void ng_sound_init(void);
+/* Watchdog reset of the sound side (sound.c: what restarts and what goes on). */
+void ng_sound_reset(void);
 void ng_sound_until(int64_t cycles_68k);          /* advances the Z80 and YM2610 up to that cycle */
 int64_t ng_sound_next_event(void);            /* next YM timer (68000 cycle) */
 void ng_sound_command(uint8_t v);
