@@ -79,7 +79,11 @@ Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShe
 `call "C:\Projecto Decompile\MS3_Port\env.bat"` (cmd). `PD_ROOT` is the workspace,
 `PD_TOOLS` the shared tools. Verify: `MS3_Port\INSTALL.bat -VerifyOnly`.
 
-Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`.
+Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`, `docs/PHASE2_HARDWARE.md`.
+
+MAME references for Metal Slug 3: `python tools/mame_run.py --game mslug3 --script attract|start
+--frames N --out analysis\phase2 [--wav]` (records an `.inp`; `--replay` plays it back with extra
+Lua scripts through `PD_EXTRA_SCRIPT`); the `mslug3_*_vs_mame` tests read them.
 
 Oracle: `python tools/probe_decryption.py program|graphics --base <any complete set> --work
 analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.py` rebuilds
@@ -91,7 +95,36 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 |---|---|
 | Environment | **Closed** (2026-10-12). Verification 17/17 OK. ROMs copied to `roms\`. |
 | 0. Reconnaissance | **Closed** (2026-10-12). See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
-| 1. Import the Metal Slug X runtime with a game profile | **Closed** (2026-10-13), pending approval. See `docs/PHASE1_IMPORT.md`. `ctest`: 21/21 (interpreter-only 19/19). |
+| 1. Import the Metal Slug X runtime with a game profile | **Closed** (2026-10-13). See `docs/PHASE1_IMPORT.md`. `ctest`: 21/21 (interpreter-only 19/19). |
+| 2. Metal Slug 3 hardware in the interpreter | **Closed** (2026-10-13), pending approval. See `docs/PHASE2_HARDWARE.md`. `ctest`: 24/24 (interpreter-only 22/22). |
+
+### Phase 2: result
+
+Details in `docs/PHASE2_HARDWARE.md`.
+
+- **Identical to MAME** in RAM, palette and image on every frame:
+  - `mslug3_attract_vs_mame`: power-on with empty NVRAM (the first boot ends with a watchdog
+    reset), BIOS and attract demo, 10 007 frames;
+  - `mslug3_start_vs_mame`: credit, START, soldier select and Mission 1 with a bot until game
+    over, 9 001 frames.
+- **Audio:** the attract mode is identical to MAME's `-wavwrite`, sample for sample
+  (`mslug3_attract_audio_vs_mame`). In the game run FM, SSG and ADPCM-A match but **ADPCM-B
+  differs**, probably the ymfm version (port `81aec25`, MAME 0.289's own copy unknown).
+- **Hardware added:**
+  - NEO-SMA bank table and chip ID, in the descriptor;
+  - row-banked fix layer;
+  - the 512 KB M1 already worked.
+- **MAME timing reproduced:**
+  - **Watchdog reset:** the timeout counts from the write access; the 68000 restarts from the
+    expiry, its count and E clock phase 2 cycles before it; line starts come 1 cycle earlier
+    afterwards (`ng.video_offset`); MAME's soft reset on the sound side.
+  - **MOVEM:** its video writes are ordered one by one.
+  - **Z80:** interrupts apply two T-states early (`IRQ_LEAD`), and RETN/RETI accept pending
+    interrupts at once.
+  - **68000 commands:** they reach the Z80 one cycle into the write access.
+  - **Audio:** registers at 0 at power-on, sample clock phase and single-precision mix.
+- **Metal Slug X:** 20/20 after every step. Its audio against MAME (stage 3) is unchanged
+  (pre-existing differences).
 
 ### Phase 1: result
 
@@ -183,12 +216,12 @@ Details in `docs/ROM_MAP.md`.
 
 ## To do
 
-- [ ] **Phase 2 (next): Metal Slug 3 hardware in the interpreter**, so that mslug3.exe reaches
-      attract mode identical to MAME:
-  - SMA bank table (from `analysis\phase0\sma_banks.txt`) and chip ID read;
-  - P2 window over the 9 MB region;
-  - CMC fix banking (learn the rule against MAME screenshots);
-  - check the 512 KB M1 banking against MAME.
+- [ ] ADPCM-B: match MAME 0.289's ymfm (its bundled version, or find the difference), then make
+      the game run's audio a test (`mslug3_start`, first ADPCM-B sound at 33.2 s).
+- [ ] Metal Slug 3's profile (cheats, debug, logo, sound names); until then the menu says
+      "Unrecognized game version".
+- [ ] Metal Slug X's audio against MAME drifts (stage 3: correlation 0.937 at 20 s), before and
+      after Phase 2; not studied.
 - [ ] Analysis and recompilation for Metal Slug 3: `analyze68k.py`, `coverage.py`,
       `program.py` and the lockstep machine model still assume Metal Slug X's layout.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
@@ -199,4 +232,6 @@ Details in `docs/ROM_MAP.md`.
       versioned). GOG/Steam copies do not need them.
 - [ ] Lua in MAME (as in Metal Slug X): keep subscriptions and taps in global variables; each
       run needs a fresh nvram folder; Windows paths for MAME (not /c/...); region dumps: big-endian
-      regions compose words big-endian (dump_region.lua handles both).
+      regions compose words big-endian (dump_region.lua handles both). MAME reruns the autoboot
+      script after a soft reset (guard with a global). Write taps on the LSPC registers
+      0x3C0000-3 never fire: use the debugger trace (`beamx`/`beamy`, `totalcycles`) instead.

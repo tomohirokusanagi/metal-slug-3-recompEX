@@ -108,7 +108,8 @@ Tools: `tools/mame/trace_sma.lua` (attract mode and a game), `tools/mame/sma_ban
   - The function was checked on all 65 536 values with 0 mismatches.
   - 49 distinct banks; 15 indices (n = 7, 13, 15, 21, 23, 29, 31, 37, 39, 45, 47, 53, 55, 61, 63)
     select offset 0, the same as n = 0.
-  - The full table is in `analysis\phase0\sma_banks.txt` and will become the runtime's table.
+  - The full table is in `analysis\phase0\sma_banks.txt`; the runtime's copy is in
+    `src/games/mslug3/game.c` (Phase 2).
   - Highest offset: `0x4C0000`, so the window never goes past `0x5BFFFF`.
 - **Bank at reset:** offset 0.
 - **Chip ID:** reading `0x2FE446` returns `0x9A37`; the rest of `0x2FE000-0x2FFFFF` reads as ROM
