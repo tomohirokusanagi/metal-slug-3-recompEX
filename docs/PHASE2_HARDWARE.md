@@ -9,8 +9,9 @@ to MAME 0.289 in work RAM, palette and image on every frame:
 - a game start: a credit, START, soldier select and Mission 1 with a simple bot until game
   over.
 
-The attract mode's audio is also identical to MAME's `-wavwrite` output, sample for sample. In
-the game, the ADPCM-B channel still differs (see "Known difference").
+The audio of both runs is also identical to MAME's `-wavwrite` output, sample for sample. For
+the game's ADPCM-B this needed MAME's own ADPCM-B behaviour, learned as a black box after the
+phase was approved (`docs/ADPCM_B.md`).
 
 Metal Slug X never broke: its 20 tests passed after every step.
 
@@ -22,11 +23,12 @@ References: `tools/mame_run.py` (MAME 0.289, rebuilt set in `roms\mame`, written
 | Run (`ctest`) | Frames | RAM + palette (VBlank acks) | Images | Audio |
 |---|---|---|---|---|
 | `mslug3_attract_vs_mame` | 10 007 | 10 616 / 10 616 | 10 002 / 10 002 | `mslug3_attract_audio_vs_mame`: 9 389 907 / 9 389 907 samples per channel |
-| `mslug3_start_vs_mame` | 9 001 | 8 652 / 8 652 | 8 996 / 8 996 | FM, SSG and ADPCM-A identical; differs from the first ADPCM-B sound (33.2 s) |
+| `mslug3_start_vs_mame` | 9 001 | 8 652 / 8 652 | 8 996 / 8 996 | `mslug3_start_audio_vs_mame`: 8 445 472 / 8 445 472 samples per channel |
 
 `ctest`:
-- personal build: **24/24** (20 Metal Slug X, 4 Metal Slug 3);
-- interpreter-only build (`build-dist`): **22/22**.
+- personal build: **24/24** at the close (20 Metal Slug X, 4 Metal Slug 3); **26/26** with the
+  ADPCM-B work (game audio and the ADPCM-B probes);
+- interpreter-only build (`build-dist`): **22/22** at the close.
 
 The window was also checked (`PD_WINDOW_TEST`): the game in the window, and the pause menu.
 The notice "Unrecognized game version: cheats and debug are off" is expected: Metal Slug 3's
@@ -108,21 +110,11 @@ after an interrupt came one instruction late now and then, and the driver drifte
 - **512 KB M1:** the NEO-ZMC banks beyond 128 KB are used from the attract mode on. The
   identical audio validates them in practice.
 
-### Known difference: ADPCM-B
+### ADPCM-B (after the close)
 
-The game run's first ADPCM-B sound (33.2 s, a sample on the right channel) decodes to different
-values than in MAME. The Z80's writes are identical in content and timing, and FM, SSG and
-ADPCM-A stay identical, so the difference is inside the YM2610 core.
-
-The attract mode never uses ADPCM-B: 0 starts, against 178 in the game run.
-
-The likely cause is the ymfm version:
-- the port bundles commit `81aec25` (`THIRD_PARTY.md`);
-- MAME 0.289 bundles its own copy in `3rdparty/ymfm`, which is not in the local reference.
-
-Without ADPCM-B interpolation the output does not match MAME either. The game run's audio is
-therefore not a test yet. Its RAM, palette and image are unaffected: the 68000 does not depend
-on it.
+The game run's ADPCM-B differed from MAME while the Z80's writes and every other channel were
+identical. MAME's ADPCM-B was then measured as a black box and the port's copy of ymfm changed to
+match: `docs/ADPCM_B.md`. The game run's audio is now a test.
 
 ## Tools
 
@@ -152,8 +144,7 @@ That difference predates the port of Metal Slug 3 and was not studied here.
 
 ## Pending
 
-- **ADPCM-B:** use the ymfm version MAME 0.289 bundles, or find the difference, then make the
-  game run's audio a test.
+- **ADPCM-B:** done after the close (`docs/ADPCM_B.md`).
 - **Phase 3:** analysis and recompilation of Metal Slug 3. `analyze68k.py`, `coverage.py`,
   `program.py` and the lockstep model still assume Metal Slug X's layout.
 - **Metal Slug 3's profile:** cheats, debug, logo and sound names. Until then the menu shows

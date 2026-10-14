@@ -79,7 +79,7 @@ Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShe
 `call "C:\Projecto Decompile\MS3_Port\env.bat"` (cmd). `PD_ROOT` is the workspace,
 `PD_TOOLS` the shared tools. Verify: `MS3_Port\INSTALL.bat -VerifyOnly`.
 
-Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`, `docs/PHASE2_HARDWARE.md`.
+Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`, `docs/PHASE2_HARDWARE.md`, `docs/ADPCM_B.md`.
 
 MAME references for Metal Slug 3: `python tools/mame_run.py --game mslug3 --script attract|start
 --frames N --out analysis\phase2 [--wav]` (records an `.inp`; `--replay` plays it back with extra
@@ -107,9 +107,11 @@ Details in `docs/PHASE2_HARDWARE.md`.
     reset), BIOS and attract demo, 10 007 frames;
   - `mslug3_start_vs_mame`: credit, START, soldier select and Mission 1 with a bot until game
     over, 9 001 frames.
-- **Audio:** the attract mode is identical to MAME's `-wavwrite`, sample for sample
-  (`mslug3_attract_audio_vs_mame`). In the game run FM, SSG and ADPCM-A match but **ADPCM-B
-  differs**, probably the ymfm version (port `81aec25`, MAME 0.289's own copy unknown).
+- **Audio:** both runs are identical to MAME's `-wavwrite`, sample for sample
+  (`mslug3_*_audio_vs_mame`). The game's ADPCM-B needed MAME's own ADPCM-B behaviour, learned
+  as a black box after the close (`docs/ADPCM_B.md`).
+  - The port's copy of ymfm is modified, with changes marked `PORT CHANGE`.
+  - `mslug3_adpcmb_probes_vs_mame` replays the probes.
 - **Hardware added:**
   - NEO-SMA bank table and chip ID, in the descriptor;
   - row-banked fix layer;
@@ -216,12 +218,14 @@ Details in `docs/ROM_MAP.md`.
 
 ## To do
 
-- [ ] ADPCM-B: match MAME 0.289's ymfm (its bundled version, or find the difference), then make
-      the game run's audio a test (`mslug3_start`, first ADPCM-B sound at 33.2 s).
+- [x] ADPCM-B as MAME 0.289's, learned as a black box (`docs/ADPCM_B.md`, approved method:
+      "vía 2"). Repeat mode not covered yet.
+- [ ] SSG: in Metal Slug X's runs some SSG steps come one sample apart from MAME (2:9
+      resampler phase). Study with `tools/mame/ym_probe.lua` like the ADPCM-B.
 - [ ] Metal Slug 3's profile (cheats, debug, logo, sound names); until then the menu says
       "Unrecognized game version".
-- [ ] Metal Slug X's audio against MAME drifts (stage 3: correlation 0.937 at 20 s), before and
-      after Phase 2; not studied.
+- [ ] Metal Slug X's audio against MAME (stage 3) differs from 10.2 s on, before and after
+      Phase 2: first the SSG (above), then not studied.
 - [ ] Analysis and recompilation for Metal Slug 3: `analyze68k.py`, `coverage.py`,
       `program.py` and the lockstep machine model still assume Metal Slug X's layout.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
