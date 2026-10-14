@@ -155,7 +155,7 @@ static void io_write(uint32_t a, uint16_t v, uint16_t mask)
         if (mask & 0x00FF) ng.watchdog = write_end() - 4 + WATCHDOG_CYCLES;
         return;
     case 0x020000:
-        if (mask & 0xFF00) ng_sound_command((uint8_t)(v >> 8));
+        if (mask & 0xFF00) ng_sound_command((uint8_t)(v >> 8), write_end() - 3);
         return;
     case 0x080000:                                   /* I/O control (odd bytes) */
         if (mask & 0x00FF) {

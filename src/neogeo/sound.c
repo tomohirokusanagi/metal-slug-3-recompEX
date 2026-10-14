@@ -40,6 +40,8 @@
    ADPCM), the same cadence is used: sample k ends at ceil((k + 1) * 24e6 / 55 555). */
 #define SAMPLE_HZ 55555
 #define MASTER_HZ 24000000
+#define Z80_RETN_LAST_STEP 1218          /* z80.h decoder steps (see tick_z80) */
+#define Z80_RETI_LAST_STEP 1252
 #define FINE_WINDOW 600                  /* 68000 cycles = 50 us */
 #define AUDIO_CAP 65536                  /* stereo samples in the ring buffer */
 
@@ -187,6 +189,11 @@ static void tick_z80(void)
     uint64_t p = s.pins & ~(Z80_NMI | Z80_INT);
     if (s.pending && s.nmi_enabled) p |= Z80_NMI;
     if (s.irq_ym) p |= Z80_INT;
+    /* z80.h fetches the next instruction (where it accepts interrupts) before RETN/RETI copy IFF2
+       into IFF1, so an interrupt pending when the NMI handler returns waits one more
+       instruction; MAME's Z80 takes it right away (tools/mame/cycles.lua, Metal Slug 3). The copy
+       is done before the tick of that last step (z80.h steps, commit 9e88298). */
+    if (s.z80.step == Z80_RETN_LAST_STEP || s.z80.step == Z80_RETI_LAST_STEP) s.z80.iff1 = s.z80.iff2;
     p = z80_tick(&s.z80, p);
     if (p & Z80_MREQ) {
         uint16_t a = Z80_GET_ADDR(p);
@@ -222,15 +229,39 @@ static void peripherals_until(int64_t t)
     }
 }
 
-void ng_sound_until(int64_t cycles_68k)
+/* Interrupt timing. MAME's Z80 takes an interrupt raised at T at the end of the instruction
+ * running at T. z80.h only starts it at the next fetch if the pin was already set during the
+ * T-state before the instruction's last one, and here a pin changed by an event at T is seen from
+ * the next T-state. So the interrupt sources are applied IRQ_LEAD master cycles early: a YM2610
+ * timer that expires at T before the T-state that starts at T - IRQ_LEAD (the samples keep their
+ * own order), and a 68000 command (NMI) likewise. Measured against MAME's trace of the Z80 port
+ * writes (tools/mame/trace_ym.lua, Metal Slug 3 attract mode): with it every write keeps the same
+ * offset; without it, the writes after an interrupt arrive one instruction late now and then. */
+#define IRQ_LEAD (2 * MASTER_PER_Z80)
+
+/* Z80, YM timers and samples up to master cycle `end`. */
+static void run_until(int64_t end)
 {
-    int64_t end = cycles_68k * MASTER_PER_68K;
     while (s.t + MASTER_PER_Z80 <= end) {
+        for (;;) {
+            int n = -1;
+            for (int i = 0; i < 2; i++)
+                if (s.timer[i] >= 0 && s.timer[i] <= s.t + IRQ_LEAD && (n < 0 || s.timer[i] < s.timer[n])) n = i;
+            if (n < 0) break;
+            s.now = s.timer[n];
+            s.timer[n] = -1;
+            ym_timer_expired((uint32_t)n);
+        }
         s.now = s.t;
         tick_z80();
         s.t += MASTER_PER_Z80;
         peripherals_until(s.t);
     }
+}
+
+void ng_sound_until(int64_t cycles_68k)
+{
+    run_until(cycles_68k * MASTER_PER_68K);
 }
 
 int64_t ng_sound_next_event(void)
@@ -242,12 +273,12 @@ int64_t ng_sound_next_event(void)
 }
 
 /* ------------------------------------------------------------------ 68000 side */
-void ng_sound_command(uint8_t v)
+void ng_sound_command(uint8_t v, int64_t when)
 {
     if (ng_trace)
         fprintf(ng_trace, "%.3f f=%llu line=%lld pc=%06X CMD %02X\n", ng_cpu.cycles / 12.0,
                 (unsigned long long)ng.frames, (long long)((ng_cpu.cycles - ng.frame_start) / NG_CYCLES_PER_LINE), ng_cpu.pc, v);
-    ng_sound_until(ng_cpu.cycles);
+    run_until(when * MASTER_PER_68K - IRQ_LEAD + MASTER_PER_Z80 - 1);   /* NMI: see IRQ_LEAD */
     s.command = v;
     s.pending = 1;
     s.fine_until = ng_cpu.cycles + FINE_WINDOW;
@@ -257,7 +288,7 @@ void ng_sound_command(uint8_t v)
 void ng_sound_only_command(uint8_t command)
 {
     ng_cpu.cycles = s.t / MASTER_PER_68K;
-    ng_sound_command(command);
+    ng_sound_command(command, ng_cpu.cycles);
 }
 
 void ng_sound_only_advance(int64_t cycles_68k)
@@ -306,6 +337,10 @@ void ng_sound_init(void)
     memset(&s, 0, sizeof s);
     ng_audio_enabled = active;
     s.pins = z80_init(&s.z80);
+    /* MAME starts the Z80 with its registers at 0 (z80.h: 0xFFFF, "The Undocumented Z80
+       Documented"); Metal Slug 3's driver writes A to port 0x18 before loading it. */
+    s.z80.af = s.z80.bc = s.z80.de = s.z80.hl = s.z80.ix = s.z80.iy = s.z80.sp = s.z80.wz = 0;
+    s.z80.af2 = s.z80.bc2 = s.z80.de2 = s.z80.hl2 = 0;
     /* MAME's initial banks (identity); the real NEO-ZMC starts at 0, but the sound program
        sets them before using them. */
     s.bank[0] = 0x1E; s.bank[1] = 0x0E; s.bank[2] = 0x06; s.bank[3] = 0x02;

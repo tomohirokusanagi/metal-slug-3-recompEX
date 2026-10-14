@@ -258,7 +258,10 @@ void ng_sound_init(void);
 void ng_sound_reset(void);
 void ng_sound_until(int64_t cycles_68k);          /* advances the Z80 and YM2610 up to that cycle */
 int64_t ng_sound_next_event(void);            /* next YM timer (68000 cycle) */
-void ng_sound_command(uint8_t v);
+/* Command from the 68000, written at 68000 cycle `when` (one cycle into the write access, where
+   MAME runs the write handler: the Z80 sees it from there, as the latch write synchronises both
+   CPUs in MAME). */
+void ng_sound_command(uint8_t v, int64_t when);
 uint8_t ng_sound_reply(void);
 
 /* Phase 6B: optional hook, called with every sound command from the 68000 (rumble). */
