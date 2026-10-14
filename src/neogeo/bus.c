@@ -89,6 +89,7 @@ static void latch(uint32_t a)
 
 /* ------------------------------------------------------------------ I/O */
 static uint16_t io_read_raw(uint32_t a);
+static int64_t write_end(void);
 
 static uint16_t io_read(uint32_t a)
 {
@@ -149,7 +150,9 @@ static void io_write(uint32_t a, uint16_t v, uint16_t mask)
     trace_write(a, v, mask);
     switch (a & 0x0E0000) {
     case 0x000000:
-        if (mask & 0x00FF) ng.watchdog = ng_cpu.cycles + WATCHDOG_CYCLES;
+        /* the timeout counts from the write access (it starts 4 cycles before its end), as
+           for video writes (order_video_write); checked against MAME's watchdog reset */
+        if (mask & 0x00FF) ng.watchdog = write_end() - 4 + WATCHDOG_CYCLES;
         return;
     case 0x020000:
         if (mask & 0xFF00) ng_sound_command((uint8_t)(v >> 8));

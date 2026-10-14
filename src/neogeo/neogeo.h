@@ -154,6 +154,9 @@ typedef struct {
     uint8_t raw, raw_p1, raw_p2, raw_system, raw_coins, raw_test;
     int64_t watchdog;                    /* cycle at which it expires */
     uint32_t watchdog_resets;
+    int64_t eclock_origin;               /* cycle of the last 68000 reset: E clock phase */
+    int32_t video_offset;                /* line starts (drawing, sprite lists), relative to
+                                            frame_start (-1 after a watchdog reset) */
     /* frame clock */
     int64_t frame_start;               /* cycle of vpos 0 of the current frame */
     int line;                           /* next line whose start must be processed */
