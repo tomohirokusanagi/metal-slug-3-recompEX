@@ -37,6 +37,10 @@ enum { NG_START = 1 << 0, NG_SELECT = 1 << 1, NG_COIN = 1 << 2 };
  * executable links the descriptor of its game (src/games/<id>.c), which defines `ng_game`.
  * Descriptors hold hashes and addresses only, never game data. */
 enum { NG_CART_ALTERA_MSLUGX = 1, NG_CART_SMA = 2 };
+/* Fix layer banking of cartridges with more than 128 KB of fix tiles (CMC chips). ROWS: one
+ * 128 KB bank per tile row, taken from a table the game writes at VRAM 0x7500/0x7580 (the
+ * "Garou" type in MAME's documentation; Garou and Metal Slug 3). */
+enum { NG_FIX_BANK_NONE = 0, NG_FIX_BANK_ROWS = 1 };
 
 /* DotEmu files (PC releases), one per role. */
 enum { NG_DOTEMU_P, NG_DOTEMU_BIOS, NG_DOTEMU_FIX_GAME, NG_DOTEMU_FIX_BIOS, NG_DOTEMU_TILES,
@@ -70,6 +74,7 @@ typedef struct {
     int n_mame;
     /* cartridge hardware */
     int cart;                /* NG_CART_* */
+    int fix_bank;            /* NG_FIX_BANK_* */
     /* NG_CART_SMA: the NEO-SMA chip, as observed in MAME (docs/ROM_MAP.md). A write to
        sma_bank_reg selects a 1 MB P2 window: the value's bits sma_bank_bits (low first) form
        an index into sma_banks, offsets from the start of P2 (program byte 0x100000). */

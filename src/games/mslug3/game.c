@@ -39,6 +39,7 @@ static const NgGame GAME = {
     .mame = NULL,
     .n_mame = 0,
     .cart = NG_CART_SMA,
+    .fix_bank = NG_FIX_BANK_ROWS,
     .sma_bank_reg = 0x2FFFE4,
     .sma_bank_bits = {3, 6, 9, 12, 14, 15},
     .sma_banks = SMA_BANKS,

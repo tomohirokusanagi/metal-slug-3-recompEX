@@ -278,13 +278,32 @@ static void draw_list(uint32_t *buf, const uint32_t *pens, int line, const uint1
 }
 
 /* ------------------------------------------------------------------ fix layer */
+/* NG_FIX_BANK_ROWS: bank of the tile row `row`. The game keeps a list of (0x0200, 0xFFnn) word
+ * pairs at VRAM 0x7500/0x7580 + 2k; walking the rows from the top, each marker found sets the
+ * bank (nn & 3, inverted) of its row and the following ones. Rows are counted from the first
+ * visible one (row 2). */
+static uint32_t fix_row_bank(int row)
+{
+    int bank = 0, y = 0, target = (row - 2) & 31;
+    for (int k = 0; y <= target; k += 2) {
+        if (ng.vram[0x7500 + k] == 0x0200 && (ng.vram[0x7580 + k] & 0xFF00) == 0xFF00) {
+            bank = ng.vram[0x7580 + k] & 3;
+            if (y++ == target) break;
+        }
+        y++;
+    }
+    return (uint32_t)(bank ^ 3) << 12;
+}
+
 static void draw_fix(uint32_t *buf, const uint32_t *pens, int line)
 {
     const uint8_t *gfx = ng.cart_fix ? ng_roms.fix_game : ng_roms.fix_bios;
+    uint32_t tiles = ng.cart_fix ? ng_roms.fix_game_size / 32 : 0x1000;
     int row = line >> 3, sub = line & 7;
+    uint32_t bank = ng.cart_fix && tiles > 0x1000 && ng_game->fix_bank == NG_FIX_BANK_ROWS ? fix_row_bank(row) : 0;
     for (int col = 0; col < 40; col++) {
         uint16_t v = ng.vram[0x7000 | (col << 5) | (row & 0x1F)];
-        uint32_t code = v & 0x0FFF;
+        uint32_t code = ((v & 0x0FFF) + bank) & (tiles - 1);
         const uint32_t *p = pens + ((v >> 12) << 4);
         const uint8_t *t = gfx + code * 32 + sub * 4;
         for (int k = 0; k < 4; k++) {
