@@ -1,10 +1,24 @@
-/* Metal Slug 3 (SNK, 2000): game descriptor (hashes only, never data).
+/* Metal Slug 3 (SNK, 2000): game descriptor (hashes, addresses and chip tables; never game data).
  *
  * The GOG copy is the arcade `mslug3` set (NEO-SMA "green") with MAME's regions already
  * decrypted: docs/ROM_MAP.md. Its hashes are the reference for "verified". MAME sets of this
  * game are encrypted (NEO-SMA program, CMC42 sprites) and not supported yet.
  */
 #include "neogeo.h"
+
+/* NEO-SMA bank table: index (bits 3, 6, 9, 12, 14, 15 of the value written to 0x2FFFE4) ->
+ * offset of the 1 MB window from the start of P2. Learned from MAME by writing all 65 536
+ * values and sampling the window (tools/mame/sma_bank_map.lua, tools/sma_banks.py). */
+static const uint32_t SMA_BANKS[64] = {
+    0x000000, 0x1A0000, 0x0E0000, 0x260000, 0x320000, 0x4C0000, 0x400000, 0x000000,
+    0x040000, 0x1E0000, 0x120000, 0x2A0000, 0x360000, 0x000000, 0x440000, 0x000000,
+    0x020000, 0x1B0000, 0x0F0000, 0x270000, 0x330000, 0x000000, 0x410000, 0x000000,
+    0x060000, 0x1F0000, 0x130000, 0x2B0000, 0x370000, 0x000000, 0x450000, 0x000000,
+    0x070000, 0x200000, 0x140000, 0x2C0000, 0x380000, 0x000000, 0x460000, 0x000000,
+    0x0B0000, 0x240000, 0x180000, 0x300000, 0x3C0000, 0x000000, 0x4A0000, 0x000000,
+    0x090000, 0x210000, 0x150000, 0x2D0000, 0x390000, 0x000000, 0x470000, 0x000000,
+    0x0D0000, 0x250000, 0x190000, 0x310000, 0x3D0000, 0x000000, 0x4B0000, 0x000000,
+};
 
 static const NgGame GAME = {
     .id = "mslug3",
@@ -25,6 +39,11 @@ static const NgGame GAME = {
     .mame = NULL,
     .n_mame = 0,
     .cart = NG_CART_SMA,
+    .sma_bank_reg = 0x2FFFE4,
+    .sma_bank_bits = {3, 6, 9, 12, 14, 15},
+    .sma_banks = SMA_BANKS,
+    .sma_id_addr = 0x2FE446,
+    .sma_id = 0x9A37,
 };
 
 const NgGame *const ng_game = &GAME;

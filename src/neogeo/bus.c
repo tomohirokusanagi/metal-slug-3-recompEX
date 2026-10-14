@@ -3,9 +3,12 @@
  *   000000-00007F  vectors: BIOS or cartridge depending on the system latch
  *   000080-0FFFFF  P1
  *   100000-1FFFFF  work RAM (64 KB, mirrored)
- *   200000-2FFFFF  P2 window. Metal Slug X (NG_CART_ALTERA_MSLUGX): bank selected by
- *                  writing to 2FFFF0-2FFFFF; 2FFFE0-2FFFEF: ALTERA protection (Metal Slug X
- *                  port, docs/ROM_MAP.md there)
+ *   200000-2FFFFF  P2 window.
+ *                  Metal Slug X (NG_CART_ALTERA_MSLUGX): bank selected by writing to
+ *                  2FFFF0-2FFFFF; 2FFFE0-2FFFEF: ALTERA protection (Metal Slug X port,
+ *                  docs/ROM_MAP.md there).
+ *                  NEO-SMA (NG_CART_SMA): bank selected by writing to ng_game->sma_bank_reg,
+ *                  chip ID at ng_game->sma_id_addr (docs/ROM_MAP.md).
  *   300000         P1 (high byte) / DIP (low byte); 300001 (write) = watchdog
  *   300080         TEST (low byte)
  *   320000         Z80 reply (high byte) / coins and RTC (low byte); write = command
@@ -55,9 +58,18 @@ static void prot_write(uint32_t off, uint16_t v)
 
 static void p2_bank(uint16_t v)
 {
-    int b = v & 7;
-    if ((uint32_t)(b + 1) * 0x100000 >= ng_roms.p_size) b = 0;
-    ng.p2_bank = b;
+    uint32_t b = v & 7;
+    if ((b + 1) * 0x100000 >= ng_roms.p_size) b = 0;
+    ng.p2_base = (b + 1) * 0x100000;
+}
+
+/* ------------------------------------------------------------------ NEO-SMA */
+static void sma_bank(uint16_t v)
+{
+    uint32_t n = 0;
+    for (int i = 0; i < 6; i++) n |= (uint32_t)((v >> ng_game->sma_bank_bits[i]) & 1) << i;
+    uint32_t base = 0x100000 + ng_game->sma_banks[n];
+    ng.p2_base = base + 0x100000 <= ng_roms.p_size ? base : 0x100000;
 }
 
 /* ------------------------------------------------------------------ system latch */
@@ -186,7 +198,8 @@ uint32_t bus_r16(uint32_t a)
     }
     case 0x2: {
         if (ng_game->cart == NG_CART_ALTERA_MSLUGX && a >= 0x2FFFE0 && a <= 0x2FFFEF) return prot_read();
-        uint32_t o = (uint32_t)(ng.p2_bank + 1) * 0x100000 + (a & 0xFFFFF);
+        if (ng_game->cart == NG_CART_SMA && a == ng_game->sma_id_addr) return ng_game->sma_id;
+        uint32_t o = ng.p2_base + (a & 0xFFFFF);
         return (uint32_t)ng_roms.p[o] << 8 | ng_roms.p[o + 1];
     }
     case 0x3:
@@ -253,6 +266,7 @@ static void write_bus(uint32_t a, uint16_t v, uint16_t mask)
             if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_write(a - 0x2FFFE0, v); return; }
             if (a >= 0x2FFFF0) { p2_bank(v); return; }
         }
+        if (ng_game->cart == NG_CART_SMA && a == ng_game->sma_bank_reg) { sma_bank(v); return; }
         ng.unmapped_writes++;
         return;
     case 0x3:
@@ -298,7 +312,7 @@ void m68k_write_memory_32(unsigned int a, unsigned int v) { bus_w16(a, v >> 16);
 
 void ng_bus_init(void)
 {
-    ng.p2_bank = 0;
+    ng.p2_base = 0x100000;               /* bank 0 (NEO-SMA: table offset 0) */
     ng.prot_cmd = ng.prot_cnt = 0;
     ng.shadow = ng.cart_vectors = ng.cart_fix = ng.sram_unlocked = ng.palette_bank = 0;
     ng.dsw = 0xFF;

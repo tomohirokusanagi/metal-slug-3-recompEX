@@ -70,6 +70,14 @@ typedef struct {
     int n_mame;
     /* cartridge hardware */
     int cart;                /* NG_CART_* */
+    /* NG_CART_SMA: the NEO-SMA chip, as observed in MAME (docs/ROM_MAP.md). A write to
+       sma_bank_reg selects a 1 MB P2 window: the value's bits sma_bank_bits (low first) form
+       an index into sma_banks, offsets from the start of P2 (program byte 0x100000). */
+    uint32_t sma_bank_reg;
+    uint8_t sma_bank_bits[6];
+    const uint32_t *sma_banks;           /* 64 entries */
+    uint32_t sma_id_addr;                /* reads as sma_id */
+    uint16_t sma_id;
 } NgGame;
 
 extern const NgGame *const ng_game;
@@ -124,7 +132,7 @@ typedef struct {
     /* system latch (74HC259) */
     uint8_t shadow, cart_vectors, cart_fix, sram_unlocked, palette_bank;
     /* cartridge */
-    int p2_bank;
+    uint32_t p2_base;                    /* program byte mapped at 0x200000 (P2 window) */
     uint16_t prot_cmd, prot_cnt;
     /* LSPC */
     uint16_t vram_addr, vram_buffer, vram_mod;
