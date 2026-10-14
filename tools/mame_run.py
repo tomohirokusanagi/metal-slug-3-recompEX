@@ -22,6 +22,10 @@ Usage:
 --wav also writes the audio, <out>/<name>[_replay]_mame.wav (-wavwrite at the port's 55 555 Hz,
 tools/verify_audio.py compares it).
 
+A game recorded by hand (MAME -record from an empty NVRAM, e.g. MS3_Port/grabar_partida.bat) is
+replayed with --replay --name NAME and no --script: the missing <name>_script.txt (no scripted
+inputs), _date.txt and _frames.txt (MAME's playback length) are written from the recording.
+
 --replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
 pass through (PD_DUMP_V, PD_DUMP_VRAM, PD_EXTRA_SCRIPT...). The MAME set comes from
 <workspace>/roms/mame (tools/extract_roms.py rebuilds it from the user's copy). Metal Slug X's
@@ -32,6 +36,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -84,7 +89,7 @@ def inp_date(inp: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default="mslug3", help="MAME machine (mslug3, mslugx)")
-    ap.add_argument("--script", required=True, help="attract, start or a script file")
+    ap.add_argument("--script", help="attract, start or a script file (not needed with --replay --name)")
     ap.add_argument("--frames", type=int, default=10000)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--name", help="file prefix (default: the script name)")
@@ -94,6 +99,8 @@ def main() -> int:
     ap.add_argument("--screenshots", help="frames to capture in MAME (comma-separated), to <out>/shots")
     ap.add_argument("--wav", action="store_true", help="record the audio too (-wavwrite, 55 555 Hz)")
     a = ap.parse_args()
+    if not a.script and not (a.replay and a.name):
+        ap.error("--script is required (or --replay --name NAME for a recorded game)")
 
     name = a.name or Path(a.script).stem
     a.out = a.out.resolve()                         # MAME runs in its own folder
@@ -103,6 +110,8 @@ def main() -> int:
     out = Path(f"{base}_replay" if a.replay else str(base))
     if not a.replay:
         script.write_text(build_script(a.game, a.script, a.frames), encoding="utf-8")
+    elif not script.exists():                       # a game recorded by hand
+        script.write_text("# recorded by hand: no scripted inputs\n", encoding="utf-8")
 
     work = a.out / f"_mame_{name}{'_r' if a.replay else ''}"
     if work.exists():
@@ -137,8 +146,11 @@ def main() -> int:
         Path(f"{base}_frames.txt").write_text(str(int(seconds * FPS) + 5), encoding="utf-8")
     r = subprocess.run(cmd, cwd=mame.parent, env=env, capture_output=True, text=True)
     shutil.rmtree(work, ignore_errors=True)
-    if r.returncode == 0 and not a.replay:
+    if r.returncode == 0 and (not a.replay or not Path(f"{base}_date.txt").exists()):
         Path(f"{base}_date.txt").write_text(inp_date(a.out / f"{name}.inp"), encoding="utf-8")
+    played = re.search(r"Total playback frames: (\d+)", r.stdout + r.stderr)
+    if r.returncode == 0 and a.replay and played and not Path(f"{base}_frames.txt").exists():
+        Path(f"{base}_frames.txt").write_text(played.group(1), encoding="utf-8")
     print(f"{a.game} {name}: MAME exit {r.returncode}{' (replay)' if a.replay else ''}")
     if r.returncode != 0:
         print(r.stdout[-2000:], r.stderr[-2000:])
