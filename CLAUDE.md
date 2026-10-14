@@ -79,7 +79,8 @@ Activate the environment: `. "C:\Projecto Decompile\MS3_Port\env.ps1"` (PowerShe
 `call "C:\Projecto Decompile\MS3_Port\env.bat"` (cmd). `PD_ROOT` is the workspace,
 `PD_TOOLS` the shared tools. Verify: `MS3_Port\INSTALL.bat -VerifyOnly`.
 
-Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`, `docs/PHASE2_HARDWARE.md`, `docs/ADPCM_B.md`.
+Docs: `docs/ROM_MAP.md`, `docs/PHASE1_IMPORT.md`, `docs/PHASE2_HARDWARE.md`, `docs/ADPCM_B.md`,
+`docs/PHASE3_RECOMP.md`, `docs/PHASE3_COVERAGE.md`.
 
 MAME references for Metal Slug 3: `python tools/mame_run.py --game mslug3 --script attract|start
 --frames N --out analysis\phase2 [--wav]` (records an `.inp`; `--replay` plays it back with extra
@@ -97,6 +98,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 0. Reconnaissance | **Closed** (2026-10-12). See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
 | 1. Import the Metal Slug X runtime with a game profile | **Closed** (2026-10-13). See `docs/PHASE1_IMPORT.md`. `ctest`: 21/21 (interpreter-only 19/19). |
 | 2. Metal Slug 3 hardware in the interpreter | **Closed** (2026-10-13). See `docs/PHASE2_HARDWARE.md`. `ctest`: 24/24 (interpreter-only 22/22). |
+| 3. Analysis and recompilation | **In progress** (started 2026-10-14). See `docs/PHASE3_RECOMP.md`. Recompiled program verified on both scripted runs; waiting for the user's MAME recording (option A). `ctest`: 28/28 (interpreter-only 24/24). |
 
 ### Phase 2: result
 
@@ -226,8 +228,8 @@ Details in `docs/ROM_MAP.md`.
       "Unrecognized game version".
 - [ ] Metal Slug X's audio against MAME (stage 3) differs from 10.2 s on, before and after
       Phase 2: first the SSG (above), then not studied.
-- [ ] Analysis and recompilation for Metal Slug 3: `analyze68k.py`, `coverage.py`,
-      `program.py` and the lockstep machine model still assume Metal Slug X's layout.
+- [ ] Phase 3: the user's recording of Missions 1-5 (`grabar_partida.bat`), its coverage
+      (`coverage.py --playback`), references (`mame_run.py --replay --name`) and audio.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [ ] Sound menu: confirm Metal Slug 3's sound driver modes (`sounds.h` assumes 00/10/11).
