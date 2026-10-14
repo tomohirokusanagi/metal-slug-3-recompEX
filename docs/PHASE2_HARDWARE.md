@@ -1,6 +1,6 @@
 # Phase 2: Metal Slug 3 hardware in the interpreter
 
-**State:** closed, pending approval.
+**State:** closed (approved 2026-10-13).
 
 `mslug3.exe` (interpreter, no recompiled code yet) boots the user's GOG copy and runs, identical
 to MAME 0.289 in work RAM, palette and image on every frame:
