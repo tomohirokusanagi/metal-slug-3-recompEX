@@ -231,7 +231,8 @@ uint32_t bus_r8(uint32_t a)
  * at ng_cpu.start_cycle and ends at ng_cpu.cycles). Per the 68000 microcode: in MOVE the write
  * comes before the last prefetch (it ends 4 cycles before the end); in the rest
  * (read-modify-write, CLR...) it is the last access. 32-bit writes are two consecutive
- * writes. */
+ * writes. MOVEM to memory: after the prefetch of the register mask (and of the address
+ * extension words), one write every 4 cycles, then the last prefetch. */
 static int64_t write_end(void)
 {
     static int64_t start_cycle = -1;
@@ -239,6 +240,8 @@ static int64_t write_end(void)
     if (ng_cpu.start_cycle != start_cycle) { start_cycle = ng_cpu.start_cycle; n = 0; }
     n++;
     uint32_t op = ng_cpu.op;
+    if ((op & 0xFF80) == 0x4880 && ((op >> 3) & 7) <= 4) /* MOVEM <list>,(An) / -(An) */
+        return ng_cpu.start_cycle + 4 + 4 * n;
     int move = (op & 0xC000) == 0 && (op & 0x3000) != 0;
     int is_long = move ? (op & 0x3000) == 0x2000 : ((op >> 6) & 3) == 2;
     int64_t end = ng_cpu.cycles - (move ? 4 : 0);
