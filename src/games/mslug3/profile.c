@@ -54,6 +54,7 @@ static const ProfileWindow WINDOWS[] = {
     {0x002830, 0x002850},     /* debug dips cleared on boot (0x283E) */
     {0x00551E, 0x005558},     /* object position: screen = record + scroll layer (spawn_layer) */
     {0x0058EC, 0x005902},     /* object allocation (spawn) */
+    {0x005AAA, 0x005B32},     /* VBlank handler: shadow load meter (dip 0x0010) */
     {0x005CDC, 0x005D06},     /* VBlank wait loop (wait_start/wait_end), VBlanks per logic cycle */
     {0x005E50, 0x0060CA},     /* developer pause: SELECT + D, frame advance (copy at $7002(a5)) */
     {0x006658, 0x0068F4},     /* "SET DEBUG DIP": names, item -> bit table (0x6866), toggle (0x68A2) */
@@ -80,7 +81,7 @@ const GameProfile game_profile = {
     .subtitle = "",
     .windows = WINDOWS,
     .n_windows = (int)(sizeof WINDOWS / sizeof WINDOWS[0]),
-    .windows_sha256 = "486a1dad4ba623e1cb4ace44d21b2c677c7999a18478f962fd53fb86ea194253",
+    .windows_sha256 = "7f6c7707e5b4a8222e8983b0ec1699d7d2b5cb9892ed44291d6a788f167b6a7b",
     .vehicles = VEHICLES,
     .n_vehicles = (int)(sizeof VEHICLES / sizeof VEHICLES[0]),
     .sounds = MSLUG3_SOUNDS,
@@ -114,6 +115,9 @@ const GameProfile game_profile = {
         .ground = 0x0800 | 0x1000,         /* VIEW GEO SCROLL A / B */
         .pa_point = 0x0002,                /* VIEW PA POINT */
         .pause_anytime = 0x0200,           /* ITSUDEMO PAUSE */
+        /* No menu entry: the VBlank handler turns the shadow on (0x3A0011, 0x5AAA) while it works
+         * and off at the end (0x3A0001, 0x5B20): the lines drawn meanwhile are darker. */
+        .cpu_meter = 0x0010,
     },
 
     /* Players. Tables 0x10EAF0 / 0x10EAFE ($6AF0(a5), 0x21E44), a block of 0xE bytes per player:
