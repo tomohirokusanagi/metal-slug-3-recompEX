@@ -13,8 +13,9 @@ Notes:
 Usage:
   python compare_fingerprints.py MAME.txt PORT.txt [KNOWN.txt]
 Returns 0 if everything matches; 1 if there are differences (and lists them).
-KNOWN.txt (optional): VBlanks known to differ, one per line ('#' comments). The VBlanks must then
-differ exactly there: a new difference fails, and so does a known one that no longer differs.
+KNOWN.txt (optional): VBlanks known to differ, one per line or as FIRST-LAST ('#' comments).
+The VBlanks must then differ exactly there: a new difference fails, and so does a known one
+that no longer differs.
 """
 from __future__ import annotations
 
@@ -41,7 +42,11 @@ def main() -> int:
     pv, pf = read_fingerprints(Path(sys.argv[2]))
     known = set()
     if len(sys.argv) == 4:
-        known = {int(l.split("#")[0]) for l in Path(sys.argv[3]).read_text().splitlines() if l.split("#")[0].strip()}
+        for line in Path(sys.argv[3]).read_text().splitlines():
+            item = line.split("#")[0].strip()           # a VBlank or a range FIRST-LAST
+            if item:
+                first, _, last = item.partition("-")
+                known.update(range(int(first), int(last or first) + 1))
     common_v = sorted(set(mv) & set(pv))
     diff_v = [n for n in common_v if mv[n] != pv[n]]
     common_f = sorted(n for n in pf if n + 1 in mf)

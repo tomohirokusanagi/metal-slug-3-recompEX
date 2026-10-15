@@ -33,7 +33,7 @@ enum {
     /* extras */
     OP_DEBUG, OP_SERVICE, OP_RESET, OP_CHEATS, OP_DEBUG_PAGE,
     /* cheats (in game) */
-    OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
+    OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
     OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS,
     /* debug */
     OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER, OP_PA_POINT, OP_PAUSE_ANY,
@@ -54,7 +54,7 @@ PAGE(P_AUDIO, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN);
 PAGE(P_CONTROLS, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
 PAGE(P_EXTRAS, "EXTRAS", OP_CHEATS, OP_DEBUG_PAGE, OP_DEBUG, OP_SERVICE, OP_RESET);
-PAGE(P_CHEATS, "CHEATS", OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
+PAGE(P_CHEATS, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
      OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS);
 PAGE(P_DEBUG, "DEBUG", OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER,
      OP_PA_POINT, OP_PAUSE_ANY);
@@ -140,6 +140,7 @@ static const char *label_en(int op)
     case OP_DEBUG: return "Debug panel (F3)";
     case OP_CHEATS: return "Cheats";
     case OP_DEBUG_PAGE: return "Debug";
+    case OP_START_MISSION: return "Start mission";
     case OP_CHEAT_PLAYER: return "Player";
     case OP_GIVE_WEAPON: return "Weapon";
     case OP_MAX_BOMBS: return "Give 99 bombs";
@@ -213,6 +214,12 @@ static void value(int op, char *b, size_t n)
     case OP_AUTO_SPEED: snprintf(b, n, "%s", SPEED[cfg.auto_speed]); break;
     case OP_START_SCREEN: snprintf(b, n, "%s", T(cfg.start_screen ? "Yes" : "No")); break;
     case OP_DEBUG: snprintf(b, n, "%s", T(debug_enabled() ? "Yes" : "No")); break;
+    case OP_START_MISSION: {
+        char mission[32];
+        snprintf(mission, sizeof mission, T("Mission %d"), cheats_start_mission + 1);
+        snprintf(b, n, "< %s >", cheats_start_mission ? mission : T("Normal"));
+        break;
+    }
     case OP_CHEAT_PLAYER: snprintf(b, n, "< %d >", cheat_player + 1); break;
     case OP_GIVE_WEAPON: snprintf(b, n, "%s", T(cheats_weapon_name(cheat_weapon))); break;
     case OP_LIVES: snprintf(b, n, "< %d >", cheat_lives); break;
@@ -254,6 +261,7 @@ static const char *help_en(int op)
     case OP_GIVE_WEAPON: return "</>: choose, Enter/A: give it (during a mission)";
     case OP_VEHICLE: return "</>: choose, Enter/A: it appears in front of you";
     case OP_SOLDIER: return "Takes effect when the player respawns";
+    case OP_START_MISSION: return "New games start at this mission";
     case OP_FORM: return "Fat lasts until you die or change it; mummy until cured";
     case OP_D_KILLS: return "Press D in game: every enemy on screen dies";
     case OP_DEVMODE: return "The game believes it runs on SNK's development hardware";
@@ -266,6 +274,39 @@ static const char *help_en(int op)
 }
 
 static const char *help(int op) { return T(help_en(op)); }
+
+/* ------------------------------------------------------------------ available options */
+/* Options that need addresses the game profile does not have are not shown (Metal Slug 3's
+   profile grows as its addresses are verified: docs/PHASE4_PROFILE.md). */
+static int page_ops(const Page *p, int out[32]);
+
+static int available(int op)
+{
+    const GameProfile *g = &game_profile;
+    switch (op) {
+    case OP_START_MISSION: return g->missions > 1;
+    case OP_CHEAT_PLAYER: case OP_MAX_BOMBS: case OP_LIVES: case OP_SOLDIER: return g->player_table != 0;
+    case OP_GIVE_WEAPON: return g->rom_weapon_subtype != 0;
+    case OP_VEHICLE: return g->n_vehicles > 0;
+    case OP_FORM: return g->object_form != 0;
+    case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
+    case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
+        return g->dips_word != 0;
+    case OP_DEVMODE: case OP_DEV_MENU: return g->devmode_word != 0;
+    case OP_BLOOD: return g->blood_word != 0;
+    case OP_CHEATS: { int o[32]; return page_ops(&P_CHEATS, o) > 0; }
+    case OP_DEBUG_PAGE: { int o[32]; return page_ops(&P_DEBUG, o) > 0; }
+    default: return 1;
+    }
+}
+
+static int page_ops(const Page *p, int out[32])
+{
+    int n = 0;
+    for (int i = 0; i < p->n && n < 32; i++)
+        if (available(p->op[i])) out[n++] = p->op[i];
+    return n;
+}
 
 /* ------------------------------------------------------------------ actions */
 static void step_percent(int *v, int d)
@@ -325,6 +366,7 @@ static void do_action(int op, int d)
         if (!profile_supported()) fe_notify(T("Unrecognized game version: cheats and debug are off"));
         else push_page(op == OP_CHEATS ? &P_CHEATS : &P_DEBUG);
         break;
+    case OP_START_MISSION: cheats_start_mission = cycle(cheats_start_mission, d ? d : 1, (int)game_profile.missions); break;
     case OP_CHEAT_PLAYER: cheat_player = !cheat_player; break;
     case OP_GIVE_WEAPON:
         if (d) cheat_weapon = cycle(cheat_weapon, d, CHEATS_WEAPONS);
@@ -375,14 +417,15 @@ static void do_action(int op, int d)
 void menu_navigate(int t)
 {
     if (m.level < 0) return;
-    const Page *p = m.stack[m.level];
+    int op[32], n = page_ops(m.stack[m.level], op);
     int *s = &m.sel[m.level];
+    if (*s >= n) *s = 0;
     switch (t) {
-    case 0: *s = cycle(*s, -1, p->n); break;
-    case 1: *s = cycle(*s, 1, p->n); break;
-    case 2: do_action(p->op[*s], -1); break;
-    case 3: do_action(p->op[*s], 1); break;
-    case 4: do_action(p->op[*s], 0); break;
+    case 0: *s = cycle(*s, -1, n); break;
+    case 1: *s = cycle(*s, 1, n); break;
+    case 2: do_action(op[*s], -1); break;
+    case 3: do_action(op[*s], 1); break;
+    case 4: do_action(op[*s], 0); break;
     default: go_back(); break;
     }
 }
@@ -460,13 +503,15 @@ void menu_draw(SDL_Renderer *r, int w, int h)
         y = 70;
     }
     /* options panel */
-    const float row_h = p->n > 10 ? 16 : p->n > 9 ? 18 : 20, panel_w = 360;
+    int ops[32], n_ops = page_ops(p, ops);
+    if (m.sel[m.level] >= n_ops) m.sel[m.level] = 0;
+    const float row_h = n_ops > 10 ? 16 : n_ops > 9 ? 18 : 20, panel_w = 360;
     float x0 = cx - panel_w / 2;
     SDL_SetRenderDrawColor(r, 0, 0, 0, 140);
-    SDL_FRect panel = {x0 - 10, y - 8, panel_w + 20, p->n * row_h + 12};
+    SDL_FRect panel = {x0 - 10, y - 8, panel_w + 20, n_ops * row_h + 12};
     SDL_RenderFillRect(r, &panel);
-    for (int i = 0; i < p->n; i++) {
-        int op = p->op[i], is_sel = i == m.sel[m.level];
+    for (int i = 0; i < n_ops; i++) {
+        int op = ops[i], is_sel = i == m.sel[m.level];
         float yi = y + i * row_h;
         if (is_sel) {
             SDL_SetRenderDrawColor(r, 255, 190, 60, 40);
@@ -486,7 +531,7 @@ void menu_draw(SDL_Renderer *r, int w, int h)
         }
     }
     /* option help and keys */
-    const char *a = help(p->op[m.sel[m.level]]);
+    const char *a = n_ops ? help(ops[m.sel[m.level]]) : "";
     if (a[0]) font_centered(r, cx, vh - 36, 1, INK_SILVER, a);
     font_centered(r, cx, vh - 18, 1, INK_GRAY,
                     T(at_start && m.level == 0 ? "Enter/A: select   </>: change"

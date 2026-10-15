@@ -53,3 +53,21 @@ start at frame 2241 and the mission load at ~2643) starts the game there.
   identical; a few VBlanks differ only in the stack residue of the VBlank interrupt taken one
   instruction apart (the residual known from Phase 3), listed in `<run>_known_vblank.txt`
   after a byte-by-byte check.
+
+### "Start mission" option (Extras -> Cheats)
+
+Asked for by the user, as a cheat rather than a main option. `cheats_start_mission`
+(`src/port/cheats.c`, session only; `PD_START_MISSION=n` in headless mode): at the end of each
+frame, while a player is playing (BIOS player status `0x10FDB6`/`0x10FDB7` = 1) and the two
+start bytes are 0 (a new game, mission not loaded yet), the chosen mission is written. Without
+the player condition it also wrote during the boot and the attract mode, where the bytes are 0.
+
+- The menu now shows only the options the game profile supports (`available()` in
+  `src/port/menu.c`): Metal Slug 3's Extras -> Cheats has just "Start mission" for now; Metal Slug
+  X's menus are unchanged.
+- Metal Slug 3's profile is active (`profile supported`): windows over the code the option
+  relies on (`0xECEA8`, `0xED10C`, `0xED2D8`, `0xED704`, `0xED9F4`).
+- **Verified:** with the option at Mission 4, the run against MAME's `mission4` has identical
+  images and audio; RAM differs only in frames 2242-2400 (the option writes at the end of frame
+  2241, the MAME run at 2400) and in the known interrupt residue
+  (`mslug3_start_mission_option_vs_mame`, `..._audio_vs_mame`).

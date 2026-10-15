@@ -34,6 +34,7 @@ enum {
 
 extern uint16_t cheats_dips;             /* DIP_* forced on (session only) */
 extern int cheats_devmode;               /* developer mode (cfg.devmode) */
+extern int cheats_start_mission;         /* 0 = normal; n = new games start at mission n + 1 */
 
 /* Forced reads for the current settings; call after changing cheats_dips / cheats_devmode. */
 void cheats_apply(void);

@@ -639,6 +639,7 @@ int headless_run(const Options *o)
     /* Debug mode (cheats.h): PD_DIPS=hex forces debug dips, PD_DEVMODE the developer mode. */
     if (getenv("PD_DIPS")) cheats_dips = (uint16_t)strtoul(getenv("PD_DIPS"), NULL, 16);
     if (getenv("PD_DEVMODE")) cheats_devmode = 1;
+    if (getenv("PD_START_MISSION")) cheats_start_mission = atoi(getenv("PD_START_MISSION")) - 1;   /* 1 = normal */
     cheats_apply();
     if (o->script && script_load(o->script) != 0) return 2;
     if (o->inputs && inputs_load(o->inputs) != 0) return 2;

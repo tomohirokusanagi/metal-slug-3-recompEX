@@ -7,6 +7,7 @@
 uint16_t cheats_dips;
 static int keep_fat[2];
 int cheats_devmode;
+int cheats_start_mission;
 
 const char *const CHEATS_SOLDIER_NAME[4] = {"Marco", "Eri", "Tarma", "Fio"};
 
@@ -147,6 +148,15 @@ static void spawn_now(int type)
    turned off. */
 void cheats_frame(void)
 {
+    /* Start mission: when a new game has set the mission to start at to 0 and the mission is not
+       loaded yet, the chosen one is written there, as the game's own memory card continue does
+       (Metal Slug 3: docs/PHASE4_PROFILE.md). Only while a player is playing (BIOS player status
+       at 0x10FDB6/0x10FDB7: 1 = playing): during the boot and the attract mode the bytes are 0 too. */
+    if (cheats_start_mission > 0 && game_profile.missions && profile_supported() &&
+        (*ram8(0x10FDB6) == 1 || *ram8(0x10FDB7) == 1)) {
+        uint8_t *m = ram8(game_profile.start_mission);
+        if (m[0] == 0 && m[1] == 0) m[0] = (uint8_t)cheats_start_mission;
+    }
     /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
         if (cheats_in_game(0)) spawn_now(spawn_type);
