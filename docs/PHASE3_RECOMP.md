@@ -1,8 +1,8 @@
 # Phase 3: analysis and recompilation of Metal Slug 3
 
-**Status: in progress.** The recompiled program is built and verified on the two scripted runs.
-Coverage of Missions 2 to 5 waits for a game recorded by hand in MAME (option A, chosen by the
-user).
+**Status: in progress.** The recompiled program is built from three MAME recordings (attract,
+scripted game, and `partida1`, a 16.8-minute game the user recorded by hand: Missions 1 and 2 and
+the start of 3). Two differences from MAME found by that recording are open (below).
 
 ## Result so far
 
@@ -20,14 +20,14 @@ user).
 
 ## Where Metal Slug 3's code runs
 
-Measured with MAME's debugger trace (`tools/coverage.py`) on the attract and scripted game
-recordings, 347.9 M instructions. Full report: `docs/PHASE3_COVERAGE.md`.
+Measured with MAME's debugger trace (`tools/coverage.py`) on the three recordings, 1 438 M
+instructions. Full report: `docs/PHASE3_COVERAGE.md`.
 
 | Region | Distinct instruction addresses executed |
 |---|---:|
-| P1 fixed area `0x000000`-`0x0BFFFF` | 36 851 |
-| NEO-SMA chip ROM `0x0C0000`-`0x0FFFFF` | 4 007 |
-| BIOS | 1 687 |
+| P1 fixed area `0x000000`-`0x0BFFFF` | 50 929 |
+| NEO-SMA chip ROM `0x0C0000`-`0x0FFFFF` | 10 703 |
+| BIOS | 1 475-1 687 |
 | P2 window `0x200000`-`0x2FFFFF`, any bank | **0** |
 | RAM | 634 |
 
@@ -38,10 +38,34 @@ recordings, 347.9 M instructions. Full report: `docs/PHASE3_COVERAGE.md`.
 - **Code in RAM:** 634 addresses; it runs in the interpreter. Two of those routines,
   `0x10018C` and `0x1001A6`, checksum P1 and P2 at boot: `coverage.lua` keeps the last reader of
   each word so `coverage.py` can leave these bulk readers out of the data reads.
-- **Static analysis** (`tools/analyze68k.py`): 133 676 instructions and 5 650 functions in P1;
+- **Static analysis** (`tools/analyze68k.py`): 139 303 instructions and 6 219 functions in P1;
   every address MAME executed is reached (0 missing) and no instruction falls on a word MAME read
-  as data. 163 indirect jumps have no target observed yet; they go through the dispatcher, which
+  as data. 141 indirect jumps have no target observed yet; they go through the dispatcher, which
   falls back to the interpreter for any address not recompiled.
+- With `partida1` in the coverage, its replay runs 45 775 552 recompiled dispatches and 21 033
+  interpreted steps (3 364 734 before).
+
+## The user's recording against MAME (`mslug3_play_partida1_vs_mame`)
+
+59 799 frames: **every image identical**; 74 of 59 438 VBlanks differ in RAM, all in the same way,
+and the audio differs from 96.46 s on. Both happen with the interpreter only too: they are not
+recompilation errors.
+
+- **VBlank interrupt boundary.** In 53 VBlanks MAME takes the VBlank interrupt one instruction
+  earlier or later than the port (the game is in its wait loop `cmpi.b #2,-$2be8(a5)` /
+  `bcs`). Only the leftovers of the interrupt frame differ (the return address under the stack,
+  `0x10F2FB`, and a saved PC at `0x10E926`); the game state is the same.
+  - Between two VBlanks every instruction has the same duration in MAME and in the port
+    (`tools/mame/cycles.lua`, `compare_cycles`), and the handler entries keep a constant offset
+    (`tools/mame/entry_cycles.lua`, `PD_WATCH_PC`) except in these frames: MAME accepts the
+    interrupt as if it had come 2-4 cycles earlier or later.
+  - In about 10 000 other frames with the same margins MAME agrees with the port. Moving the
+    VBlank (+27 cycles) or the Bcc.b sampling breaks the other runs; +28 changes nothing.
+    YM2610 timers, I/O and sound commands are not near those VBlanks.
+- **SSG noise.** At 96.46 s the Z80 raises the volume of SSG channel C with noise enabled
+  (`R07=1C`, `R0A=01`): from then on the noise output differs. The noise generator's state in
+  the port does not match MAME's (the attract and scripted runs never made it audible). This is
+  the SSG study already pending (CLAUDE.md, Metal Slug X's audio).
 
 ## Changes
 
@@ -66,6 +90,6 @@ recordings, 347.9 M instructions. Full report: `docs/PHASE3_COVERAGE.md`.
 
 ## Pending
 
-- **The user's recording** (Missions 1-5): then its coverage, regenerate the program and the
-  analysis, its test against MAME, and its audio.
+- The two differences above (decision pending with the user).
+- Missions 3-5: more recordings when available.
 - Phase close: report and CLAUDE.md.
