@@ -153,6 +153,15 @@ const GameProfile game_profile = {
     .blood_word = 0x10FD92u,
     .blood_mask = 0xFF00u,
 
+    /* Title screen logo (attract, from frame ~680 after power-on with empty SRAM): sprites 21-71
+     * (the dark ring, "METAL SLUG" and the 3) and 72 ("TM", first tile 0x4173B, used to recognize
+     * the moment). The background is sprites 1-20. */
+    .logo_first = 21,
+    .logo_last = 71,
+    .logo_tm = 72,
+    .logo_tm_tile = 0x4173Bu,
+    .logo_max_frames = 3000,
+
     /* Main loop: waits at 0x5CDC-0x5CE2 (cmpi.b #2,-$2BE8(a5): VBlanks since the last logic cycle)
      * and exits at 0x5CE4, storing that count at -$2BE5(a5) = 0x10541B: normally 2 (30 Hz), more
      * with slowdown. */
