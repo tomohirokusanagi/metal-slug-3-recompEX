@@ -16,7 +16,8 @@ the start of 3). Two differences from MAME found by that recording are open (bel
   (20 M cycles from reset) and `lockstep_mslug3_game` (120 M cycles from a MAME dump at frame
   5 000 of the scripted game, in Mission 1: 10.3 M instructions).
 - Metal Slug X: its 20 tests pass, including its two lockstep tests.
-- `ctest`: **28/28** (8 Metal Slug 3, 20 Metal Slug X); interpreter-only build **24/24**.
+- `ctest`: **28/29** (9 Metal Slug 3, 20 Metal Slug X): every test but
+  `mslug3_play_partida1_vs_mame` (below); interpreter-only build **24/24**.
 
 ## Where Metal Slug 3's code runs
 
