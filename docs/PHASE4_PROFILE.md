@@ -36,6 +36,11 @@ blood, title logo, sound player, original slowdown off).
 | Player objects | `0x1004FC` / `0x1005AC` | `$80`: their table; `$6C`: player; `$94`: cleared on pickup |
 | Status objects | `0x10023C` / `0x1002EC` | `$6A` player, `$7E` character (internal: Marco 0, Tarma 1, Eri 2, Fio 3; taken by the next life, `0x433C2`), `$7F` lives (from the BIOS lives option `0x10FD88`) |
 | Weapon records | `0x21C2E` | 18 x 10 bytes: weapon, class, sub-type, -, initial ammo, ammo per extra pickup, announcer voice; pickup routine `0x21D68`-`0x21E02` |
+| Forms | player object `$92` / `$93` | current / requested; request routine `0x21AFA` (table `0x21B3E`: event x weapon class x form class); transformations `0x260D8` (by the requested form) |
+| Food counter | table `+6` | `+0x1F0` per food (`0x22176`), fat at `0x780`; runs down a tick at a time while fat (`0x26088`) |
+| Stage object records | `0x16106` (commands 8-15) | command 8 (`0x16142`): `[8, length, group, flags, x, y, type*4, parameters]`; x, y in the scroll layer's coordinates (`0x10E2EC`, `0x5534`); allocated by `0x58EC` in the list `0x10044C` |
+| Object type table | `0x15444` | 463 routines; types `0x00`-`0x3C` are the vehicles |
+| VBlanks per logic cycle | `0x10541B` | stored on leaving the wait loop (`0x5CFA`): the debug panel's slowdown |
 
 ### Developer menu and debug dips
 
@@ -105,12 +110,58 @@ frame, while a player is playing (BIOS player status `0x10FDB6`/`0x10FDB7` = 1) 
 start bytes are 0 (a new game, mission not loaded yet), the chosen mission is written. Without
 the player condition it also wrote during the boot and the attract mode, where the bytes are 0.
 
-- The menu now shows only the options the game profile supports (`available()` in
-  `src/port/menu.c`): Metal Slug 3's Extras -> Cheats has just "Start mission" for now; Metal Slug
-  X's menus are unchanged.
+- The menu shows only the options the game profile supports (`available()` in
+  `src/port/menu.c`); Metal Slug X's menus are unchanged. Metal Slug 3 now has every cheat (start
+  mission, weapon, vehicle, bombs, lives, soldier, form) and the debug page; the developer menu
+  option stays hidden until its key combination is verified.
 - Metal Slug 3's profile is active (`profile supported`): windows over the code the option
   relies on (`0xECEA8`, `0xED10C`, `0xED2D8`, `0xED704`, `0xED9F4`).
 - **Verified:** with the option at Mission 4, the run against MAME's `mission4` has identical
   images and audio; RAM differs only in frames 2242-2400 (the option writes at the end of frame
   2241, the MAME run at 2400) and in the known interrupt residue
   (`mslug3_start_mission_option_vs_mame`, `..._audio_vs_mame`).
+
+### Forms (Extras -> Cheats -> Form)
+
+Twelve forms, found by requesting each one in Mission 1: 0 / 1 normal (pistol / other weapons,
+table `0x21AE8`), 2 fat, 3 mummy, 6 snowman (thaws by itself), 7 zombie; 4/5, 8/9 and 10/11 are
+the suits the stages put on at the start of a section (`0x22B6E`), left out of the cheat.
+
+- The cheat requests the form (`$93`) and the game plays its own transformation; fat also sets
+  the food counter and keeps it at `0x780` every frame, so it lasts until the soldier dies or the
+  cheat changes it.
+- From mummy, zombie or snowman the cheat goes back to normal first: the game's table only turns
+  them back into normal (and a snowman into a zombie).
+- The forms each game offers are in its profile (Metal Slug X: normal, fat, mummy, unchanged).
+- **Against MAME** (`analysis\phase4\forms\run`): fat, mummy, normal, zombie, normal, snowman
+  equal a MAME run writing the same bytes at the same frames, in RAM, image and audio
+  (`mslug3_forms_vs_mame`).
+
+### Vehicles (Extras -> Cheats -> Vehicle)
+
+The stages create few vehicles directly (Mission 2's elephant comes from a chained elephant,
+type `0x668`, that creates type `0x24`'s object when freed), but the first 16 types of the object
+table are the vehicles themselves, each with its "IN" marker:
+
+| Type | Vehicle | Type | Vehicle |
+|---|---|---|---|
+| `0x00` | Metal Slug (SV-001) | `0x20` | Ostrich Slug |
+| `0x04` | Metal Slug, gold | `0x24` | Elephant Slug |
+| `0x08` | Metal Slug, variant | `0x28` | Slug Copter |
+| `0x0C` | Metal Slug, gold variant | `0x2C` | Slug Mariner |
+| `0x10` | Camel Slug | `0x30` | Drill Slug |
+| `0x14` | Slug Flyer | `0x34` | mounted gun (no marker) |
+| `0x18` | Slugnoid | `0x38` | walker (unidentified) |
+| `0x1C` | Slugnoid, red | `0x3C` | pod (unidentified) |
+
+- As in Metal Slug X, the port writes a record below the game's stack and calls `0x16106` as a
+  nested call while the game waits for the VBlank; the record's x and y are player 1's screen
+  position plus `0x70` pixels, minus the scroll layer's position. The memory below the stack is
+  put back afterwards, so only the routine's effects stay.
+- **Against MAME** (`analysis\phase4\vehicles\run`): `PD_SPAWN_POKES` writes the RAM bytes each
+  spawn changed; the MAME run writes them at the same frames. MAME applies them after the VBlank
+  interrupt and the port before it, so the test spawns (the Metal Slug, ridden by the bot, and the
+  elephant) are on frames where the game keeps waiting through that VBlank. RAM, image and audio
+  identical but one VBlank's stack residue (known list, checked byte by byte).
+- The MAME recording's inputs depend on when the game reads them, so each spawn's bytes come from
+  a port run with the inputs of a MAME run that already has the previous spawns.
