@@ -249,16 +249,17 @@ Details in `docs/ROM_MAP.md`.
       update): Phase 3, `docs/PHASE3_RECOMP.md`.
 - [ ] SSG: in Metal Slug X's runs some SSG steps come one sample apart from MAME (2:9
       resampler phase). Study with `tools/ymprobe/run_probe.py` like the ADPCM-B.
-- [ ] Metal Slug 3's profile (cheats, debug, logo, sound names); until then the menu says
-      "Unrecognized game version".
+- [x] Metal Slug 3's profile (cheats, debug, logo, sound names): Phase 4.
 - [ ] Metal Slug X's audio against MAME (stage 3) differs from 10.2 s on, before and after
       Phase 2: first the SSG (above), then not studied.
+- [x] Missions 2-5 covered by scripted MAME runs (Phase 4); more hand recordings would still
+      add code paths.
 - [ ] More recordings for Missions 3-5 (`grabar_partida.bat partidaN`, then
       `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
       their code runs interpreted until then (correct, not native).
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
-- [ ] Sound menu: confirm Metal Slug 3's sound driver modes (`sounds.h` assumes 00/10/11).
+- [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
 - [ ] Before the universal loader accepts MAME sets: find a compact description of the CMC42
       XOR stream and of the SMA address map (today they are learned maps in `analysis\`, never
       versioned). GOG/Steam copies do not need them.
