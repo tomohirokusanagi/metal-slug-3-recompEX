@@ -220,6 +220,20 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
             endif()
         endif()
     endforeach()
+    # Phase 4: a save state, loaded into a reset machine, reproduces RAM, image and audio: in the
+    # attract mode, and in the middle of the user's recording (every sound channel in use).
+    add_test(NAME mslug3_savestate_roundtrip
+             COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 3000 --test-state 600)
+    set_tests_properties(mslug3_savestate_roundtrip PROPERTIES LABELS mslug3 PASS_REGULAR_EXPRESSION "IDENTICAL")
+    set(play1 ${PD_ANALYSIS}/phase3/play/partida1)
+    if(EXISTS "${play1}_replay_inputs.txt" AND EXISTS "${play1}_date.txt")
+        file(READ "${play1}_date.txt" date)
+        string(STRIP "${date}" date)
+        add_test(NAME mslug3_savestate_game
+                 COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 6500 --test-state 5700
+                         --inputs ${play1}_replay_inputs.txt --date ${date})
+        set_tests_properties(mslug3_savestate_game PROPERTIES LABELS mslug3 PASS_REGULAR_EXPRESSION "IDENTICAL")
+    endif()
     # The YM2610 probes behind the ADPCM-B changes to ymfm (docs/ADPCM_B.md): the port's chip
     # against MAME driving the chip directly (tools/mame/ym_probe.lua).
     set(probes ${PD_ANALYSIS}/phase2/adpcmb)
