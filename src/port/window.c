@@ -613,7 +613,9 @@ int window_run(const Options *o)
     {
         char r[1100];
         snprintf(r, sizeof r, "%stitle_logo.png", pref_dir);
-        logo_prepare(render, r);              /* the first time, runs the machine up to the title */
+        int logo = logo_prepare(render, r);   /* the first time, runs the machine up to the title */
+        fprintf(stderr, "Preferences: %s\nTitle logo: %s\n", pref_dir[0] ? pref_dir : "(none)",
+                logo == 0 ? "ok" : "not available (the title screen was not found)");
     }
     {
         char r[1100], old[1100];
