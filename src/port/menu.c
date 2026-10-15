@@ -62,6 +62,16 @@ PAGE(P_DEBUG, "DEBUG", OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP
 /* Cheat selections (session only). */
 static int cheat_player, cheat_weapon = 5, cheat_lives = 9, cheat_vehicle;
 
+/* The selected player's form in the profile's list; any other form (normal with a weapon, a
+   suit) shows as the first one, normal. */
+static int form_index(void)
+{
+    int f = cheats_form(cheat_player);
+    for (int i = 1; i < game_profile.n_forms; i++)
+        if (game_profile.forms[i].form == f) return i;
+    return 0;
+}
+
 static struct {
     const Page *stack[6];
     int sel[6];
@@ -226,11 +236,7 @@ static void value(int op, char *b, size_t n)
     case OP_LIVES: snprintf(b, n, "< %d >", cheat_lives); break;
     case OP_VEHICLE: snprintf(b, n, "%s", T(game_profile.vehicles[cheat_vehicle].name)); break;
     case OP_SOLDIER: snprintf(b, n, "< %s >", CHEATS_SOLDIER_NAME[cheats_soldier(cheat_player)]); break;
-    case OP_FORM: {
-        int f = cheats_form(cheat_player);
-        snprintf(b, n, "< %s >", T(f == FORM_FAT ? "Fat" : f == FORM_MUMMY ? "Mummy" : "Normal"));
-        break;
-    }
+    case OP_FORM: snprintf(b, n, "< %s >", T(game_profile.forms[form_index()].name)); break;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
         snprintf(b, n, "%s", T((cheats_dips & dip_of(op)) == dip_of(op) ? "Yes" : "No"));
@@ -263,7 +269,7 @@ static const char *help_en(int op)
     case OP_VEHICLE: return "</>: choose, Enter/A: it appears in front of you";
     case OP_SOLDIER: return "Takes effect when the player respawns";
     case OP_START_MISSION: return "New games start at this mission";
-    case OP_FORM: return "Fat lasts until you die or change it; mummy until cured";
+    case OP_FORM: return game_profile.form_help;
     case OP_D_KILLS: return "Press D in game: every enemy on screen dies";
     case OP_DEVMODE: return "The game believes it runs on SNK's development hardware";
     case OP_DEV_MENU: return "Stage select, test stages, sound test, debug dips";
@@ -289,7 +295,7 @@ static int available(int op)
     case OP_CHEAT_PLAYER: case OP_MAX_BOMBS: case OP_LIVES: case OP_SOLDIER: return g->player_table != 0;
     case OP_GIVE_WEAPON: return g->weapons > 0;
     case OP_VEHICLE: return g->n_vehicles > 0;
-    case OP_FORM: return g->object_form != 0;
+    case OP_FORM: return g->n_forms > 1;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
         return g->dips_word != 0 && dip_of(op) != 0;
@@ -395,10 +401,8 @@ static void do_action(int op, int d)
             fe_notify(T("Only during a mission"));
         break;
     case OP_FORM: {
-        static const int NEXT[4] = {FORM_FAT, FORM_FAT, FORM_MUMMY, FORM_NORMAL};   /* by current form */
-        static const int PREV[4] = {FORM_MUMMY, FORM_MUMMY, FORM_NORMAL, FORM_FAT};
-        int f = cheats_form(cheat_player) & 3;
-        if (cheats_set_form(cheat_player, d < 0 ? PREV[f] : NEXT[f])) close_menu();
+        int i = cycle(form_index(), d < 0 ? -1 : 1, game_profile.n_forms);
+        if (cheats_set_form(cheat_player, i ? game_profile.forms[i].form : FORM_NORMAL)) close_menu();
         else fe_notify(T("Only during a mission"));
         break;
     }

@@ -40,6 +40,9 @@ static const char *const WEAPONS[] = {
     "Super Grenade",
 };
 
+/* Transformations: player object +0x93 (0 / 1 normal, 2 fat, 3 mummy). */
+static const CheatForm FORMS[] = {{0, "Normal"}, {2, "Fat"}, {3, "Mummy"}};
+
 extern const Sound MSLUGX_SOUNDS[];       /* sounds.c (generated) */
 extern const int MSLUGX_SOUND_COUNT;
 
@@ -91,6 +94,11 @@ const GameProfile game_profile = {
     .object_character = 0x6F,        /* internal character: Marco 0, Tarma 1, Eri 2, Fio 3 */
     .object_form = 0x93,             /* 0 normal, 2 fat, 3 mummy; +0x94 = requested form */
     .fat_food = 0x780,               /* food counter (table +0x10) that makes the soldier fat */
+    .table_food = 0x10,
+    .forms = FORMS,
+    .n_forms = (int)(sizeof FORMS / sizeof FORMS[0]),
+    .rom_weapon_form = 0xC0918u,     /* the pickup flag: 0 pistol, 1 other weapons */
+    .form_help = "Fat lasts until you die or change it; mummy until cured",
     /* While fat, each tick the routine 0xC0BAE-0xC0BF2 checks the stage (word 0x10C2F6): only in
      * stages 4-7, 9 and 10 (or with a food object, 0x10E9F8) the counter runs down slowly; elsewhere
      * the soldier slims down at once. The fat cheat makes that routine read stage 4. */

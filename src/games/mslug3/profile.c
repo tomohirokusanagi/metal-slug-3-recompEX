@@ -17,6 +17,14 @@ static const char *const WEAPONS[] = {
     "Super Grenade", "Weapon 16 (unknown)", "Weapon 17 (unknown)",
 };
 
+/* Transformations: player object $92 current form, $93 requested form, set by the routine 0x21AFA
+   from a table (0x21B3E: event x weapon class x form class). Identified by requesting each one in
+   Mission 1: 0 / 1 normal (pistol / other weapons, table 0x21AE8), 2 fat (food: table +6 counter,
+   0x22176), 3 mummy, 6 snowman (thaws by itself, 0x246B2), 7 zombie (enemy attacks 0x227A8: object
+   types 0x13, 0x16, 0x14); 4/5, 8/9 and 10/11 (with a weapon) are the suits the stages put on at
+   the start of a section (0x22B6E), left out. */
+static const CheatForm FORMS[] = {{0, "Normal"}, {2, "Fat"}, {3, "Mummy"}, {7, "Zombie"}, {6, "Snowman"}};
+
 /* Code that must be identical to the GOG copy's for this profile to be used (profile.c). */
 static const ProfileWindow WINDOWS[] = {
     {0x002830, 0x002850},     /* debug dips cleared on boot (0x283E) */
@@ -24,8 +32,11 @@ static const ProfileWindow WINDOWS[] = {
     {0x006658, 0x0068F4},     /* "SET DEBUG DIP": names, item -> bit table (0x6866), toggle (0x68A2) */
     {0x015180, 0x0151A0},     /* developer mode check (0x1518A) */
     {0x036B7C, 0x036B84},     /* developer mode copied to 0x10F002 (0x36B7C) */
-    {0x021C2E, 0x021E06},     /* weapon records (10 bytes) and the pickup routine (0x21D68-0x21E02) */
+    {0x021ADC, 0x021E06},     /* form tables (0x21ADC, 0x21AE8, 0x21B3E), the form request (0x21AFA),
+                                 weapon records (0x21C2E, 10 bytes) and the pickup routine (0x21D68) */
     {0x021E44, 0x021E5C},     /* player tables: 0x10EAF0, 0x10EAFE */
+    {0x022176, 0x0221C2},     /* food: table +6 += 0x1F0, fat at 0x780 */
+    {0x026084, 0x0260B4},     /* fat: the food counter runs down, slim at 0 */
     {0x0432EC, 0x0433E0},     /* status object: character $7E, lives $7F (from the BIOS lives option) */
     {0x0ECEA8, 0x0ECEC2},     /* new game: start mission set to 0 (0xECEBE -> 0xED9F4) */
     {0x0ED10C, 0x0ED130},     /* mission controller: loads the mission to start at (0xED116) */
@@ -39,7 +50,7 @@ const GameProfile game_profile = {
     .subtitle = "",
     .windows = WINDOWS,
     .n_windows = (int)(sizeof WINDOWS / sizeof WINDOWS[0]),
-    .windows_sha256 = "b62fd5428ecdf55f201d32be32ba3a943ce07a1f13eaa0dfeeb9cbfd66897952",
+    .windows_sha256 = "c686c80f91364f7ab81eb152dc353b21993a56527436d0f372517e709acd06b5",
     .vehicles = NULL,
     .n_vehicles = 0,
     .sounds = NULL,
@@ -103,4 +114,17 @@ const GameProfile game_profile = {
     .rom_weapon_subtype_stride = 10,
     .rom_weapon_ammo = 0x21C32u,
     .rom_weapon_ammo_stride = 10,
+    .object_form = 0x92,
+    .forms = FORMS,
+    .n_forms = (int)(sizeof FORMS / sizeof FORMS[0]),
+    .rom_weapon_form = 0x21AE8u,
+    /* Food counter (table +6, a tick each): while fat it runs down and at 0 the soldier slims
+       down (0x26088); the fat cheat keeps it at 0x780 (cheats_frame). */
+    .table_food = 6,
+    .fat_food = 0x780,
+    .form_help = "Fat lasts until you die or change it; the others end as in the game",
+    /* The game's table (0x21B3E) only turns mummy, snowman and zombie back into normal (and a
+       snowman into a zombie); the transformation routines (0x260D8, by the requested form) take
+       any current form, but the cheat keeps to the game's changes. */
+    .form_normal_first = 1,
 };

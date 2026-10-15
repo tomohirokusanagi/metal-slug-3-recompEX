@@ -24,7 +24,7 @@ void cheats_apply(void)
     ng_forced_read[NG_FORCED_DIPS] = (NgForcedRead){ok && cheats_dips != 0, game_profile.dips_word, cheats_dips, cheats_dips, 0, 0};
     ng_forced_read[NG_FORCED_DEVMODE] = (NgForcedRead){ok && cheats_devmode, game_profile.devmode_word, 0xFF00, 0x0100, 0, 0};
     ng_forced_read[NG_FORCED_DEVMODE_COPY] = (NgForcedRead){ok && cheats_devmode, game_profile.devmode_copy_word, 0xFF00, 0x0100, 0, 0};
-    ng_forced_read[NG_FORCED_FAT_STAGE] = (NgForcedRead){ok && (keep_fat[0] || keep_fat[1]), game_profile.stage_word, 0xFFFF,
+    ng_forced_read[NG_FORCED_FAT_STAGE] = (NgForcedRead){ok && game_profile.fat_check_first && (keep_fat[0] || keep_fat[1]), game_profile.stage_word, 0xFFFF,
                                                          game_profile.fat_stage, game_profile.fat_check_first, game_profile.fat_check_last};
 }
 
@@ -102,18 +102,20 @@ int cheats_set_soldier(int player, int soldier)
     return 1;
 }
 
-/* Transformations (player object +0x93 current form, +0x94 requested form). Fat: the food
-   routine (0xC0BF4) adds 0x100 per food to the player's counter (table +0x10) and requests form 2
-   at 0x780; the game then plays the transformation. Mummy: form 3 requested the same way. */
+/* Transformations (player object: object_form current form, the next byte the requested one).
+   Fat: the food routine (Metal Slug X 0xC0BF4, Metal Slug 3 0x22176) adds to the player's food
+   counter (table_food) and requests form 2 at 0x780; the game then plays the transformation. The
+   other forms are requested the same way. */
 int cheats_form(int player)
 {
     return *ram8(((player & 1) ? game_profile.player2_object : game_profile.player1_object) + game_profile.object_form);
 }
 
-/* Normal form is 0 with the pistol and 1 with any other weapon (pickup table flag). */
+/* Normal form is 0 with the pistol and 1 with (most) other weapons: a table in the ROM. */
 static int normal_form(int p)
 {
-    return rom8(game_profile.rom_weapon_flag + (*ram8(field8(p, game_profile.table_weapon)) & 15));
+    uint32_t w = *ram8(field8(p, game_profile.table_weapon));
+    return rom8(game_profile.rom_weapon_form + (w < game_profile.weapons ? w : 0));
 }
 
 int cheats_set_form(int player, int form)
@@ -121,8 +123,10 @@ int cheats_set_form(int player, int form)
     if (!cheats_in_game(player)) return 0;
     int p = player & 1;
     uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
+    int now = *ram8(obj + game_profile.object_form);
+    if (game_profile.form_normal_first && now > FORM_FAT) form = FORM_NORMAL;      /* 0 / 1 normal, 2 fat */
     keep_fat[p] = form == FORM_FAT;
-    ram16(field16(p, 0x10), keep_fat[p] ? game_profile.fat_food : 0);
+    ram16(field16(p, game_profile.table_food), keep_fat[p] ? game_profile.fat_food : 0);
     *ram8(obj + game_profile.object_form + 1) = (uint8_t)(form == FORM_NORMAL ? normal_form(p) : form);
     cheats_apply();
     return 1;
@@ -186,7 +190,7 @@ void cheats_frame(void)
         uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
         int form = *ram8(obj + game_profile.object_form), pending = *ram8(obj + game_profile.object_form + 1);
         if (!cheats_in_game(p) || (form != FORM_FAT && pending != FORM_FAT)) { keep_fat[p] = 0; cheats_apply(); continue; }
-        ram16(field16(p, 0x10), game_profile.fat_food);
+        ram16(field16(p, game_profile.table_food), game_profile.fat_food);
     }
 }
 

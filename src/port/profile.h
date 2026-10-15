@@ -10,6 +10,7 @@
 
 typedef struct { uint32_t first, last; } ProfileWindow;
 typedef struct { int type; const char *name; } CheatVehicle;
+typedef struct { int form; const char *name; } CheatForm;
 
 /* Sound driver commands: driver mode (00 music, 10 effects, 11 voices), command, duration in
  * tenths of a second (0xFFFF = looping) and name. */
@@ -100,6 +101,17 @@ typedef struct {
     uint32_t object_table_ptr;
     /* The developers' menu opens with SELECT + D twice (cheats_dev_menu); 0: not verified. */
     int dev_menu;
+    /* Transformations the form cheat offers (forms[0]: normal, whose form depends on the weapon:
+       rom_weapon_form, a byte per weapon), the food counter (player table word) that keeps the
+       fat form, and the help line (English). */
+    const CheatForm *forms;
+    int n_forms;
+    uint32_t rom_weapon_form;
+    uint32_t table_food;
+    const char *form_help;
+    /* 1: from a form other than normal and fat the cheat goes back to normal first (the only
+       change the game itself makes from them). */
+    int form_normal_first;
 } GameProfile;
 
 extern const GameProfile game_profile;

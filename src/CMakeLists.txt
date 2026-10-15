@@ -253,6 +253,28 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
         set_tests_properties(mslug3_cheats_vs_mame mslug3_cheats_audio_vs_mame PROPERTIES LABELS mslug3
                              ENVIRONMENT "PD_CHEAT=3240,weapon,0,12\;3600,bombs,0,63\;3900,lives,0,7\;4200,soldier,0,1\;4500,weapon,0,5")
     endif()
+    # The form cheat the same way (phase4/forms/run): fat (its food counter kept every frame),
+    # mummy, normal, zombie, normal, snowman.
+    set(fo ${PD_ANALYSIS}/phase4/forms/run/forms)
+    if(EXISTS "${fo}_fingerprints.txt" AND EXISTS "${fo}_mame.wav")
+        file(READ "${fo}_date.txt" date)
+        file(READ "${fo}_frames.txt" frames)
+        string(STRIP "${date}" date)
+        string(STRIP "${frames}" frames)
+        add_test(NAME mslug3_forms_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
+                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                         --inputs ${fo}_inputs.txt --reference ${fo}_fingerprints.txt
+                         --frames ${frames} --date ${date}
+                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_forms_fingerprints_port.txt)
+        add_test(NAME mslug3_forms_audio_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                         --inputs ${fo}_inputs.txt --reference ${fo}_mame.wav --frames ${frames} --date ${date}
+                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_forms_port.wav)
+        set_tests_properties(mslug3_forms_vs_mame mslug3_forms_audio_vs_mame PROPERTIES LABELS mslug3
+                             ENVIRONMENT "PD_CHEAT=3240,form,0,2\;3500,form,0,3\;3800,form,0,0\;4000,form,0,7\;4400,form,0,0\;4800,form,0,6")
+    endif()
     # Phase 3: games recorded by hand in MAME (MS3_Port/grabar_partida.bat, empty NVRAM), replayed
     # by mame_run.py --replay --name NAME into PD_ANALYSIS/phase3/play: mslug3_play_<NAME>_vs_mame.
     file(GLOB played ${PD_ANALYSIS}/phase3/play/*_replay_fingerprints.txt)

@@ -31,8 +31,10 @@ int cheats_set_lives(int player, int n);
 int cheats_set_soldier(int player, int soldier);     /* takes effect on the next life */
 int cheats_soldier(int player);
 
-/* Soldier transformations: request one; the game plays its own transformation. */
-enum { FORM_NORMAL = 0, FORM_FAT = 2, FORM_MUMMY = 3 };
+/* Soldier transformations (the game's form numbers, game_profile.forms): request one; the game
+   plays its own transformation. FORM_NORMAL picks the normal form for the current weapon. Fat is
+   2 in both games. */
+enum { FORM_NORMAL = 0, FORM_FAT = 2 };
 int cheats_form(int player);
 int cheats_set_form(int player, int form);
 void cheats_frame(void);
