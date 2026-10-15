@@ -293,7 +293,8 @@ static int available(int op)
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
         return g->dips_word != 0 && dip_of(op) != 0;
-    case OP_DEVMODE: case OP_DEV_MENU: return g->devmode_word != 0;
+    case OP_DEVMODE: return g->devmode_word != 0;
+    case OP_DEV_MENU: return g->devmode_word != 0 && g->dev_menu;
     case OP_BLOOD: return g->blood_word != 0;
     case OP_CHEATS: { int o[32]; return page_ops(&P_CHEATS, o) > 0; }
     case OP_DEBUG_PAGE: { int o[32]; return page_ops(&P_DEBUG, o) > 0; }

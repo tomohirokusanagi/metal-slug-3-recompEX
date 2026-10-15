@@ -98,6 +98,8 @@ typedef struct {
     /* In game without game_state: BIOS player status (0x10FDB6 + player) = 1 and the player
        object's pointer at object_table_ptr pointing to its table. */
     uint32_t object_table_ptr;
+    /* The developers' menu opens with SELECT + D twice (cheats_dev_menu); 0: not verified. */
+    int dev_menu;
 } GameProfile;
 
 extern const GameProfile game_profile;

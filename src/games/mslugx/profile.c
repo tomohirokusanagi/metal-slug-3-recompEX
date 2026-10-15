@@ -76,6 +76,7 @@ const GameProfile game_profile = {
     /* The game copies the development mode flag to 0x10C2BE when a game starts (0x15408) and the
      * pause code checks the copy: forced too (high byte), so the mode works mid-mission. */
     .devmode_copy_word = 0x10C2BE,
+    .dev_menu = 1,
 
     /* Game state (0x100088): 2 while a mission is being played. */
     .game_state = 0x100088u,
