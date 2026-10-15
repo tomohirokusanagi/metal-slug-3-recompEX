@@ -639,8 +639,9 @@ int headless_prepare(const Options *o)
 
 int headless_run(const Options *o)
 {
-    if (o->blood)
-        ng_forced_read[NG_FORCED_BLOOD] = (NgForcedRead){1, game_profile.blood_word, game_profile.blood_mask, 0x0001, 0, 0};
+    if (o->blood || getenv("PD_BLOOD"))           /* PD_BLOOD: the MAME runs' variable (mame_run.py) */
+        ng_forced_read[NG_FORCED_BLOOD] = (NgForcedRead){1, game_profile.blood_word, game_profile.blood_mask,
+                                                         (uint16_t)(game_profile.blood_mask & 0x0101), 0, 0};
     /* Debug mode (cheats.h): PD_DIPS=hex forces debug dips, PD_DEVMODE the developer mode. */
     if (getenv("PD_DIPS")) cheats_dips = (uint16_t)strtoul(getenv("PD_DIPS"), NULL, 16);
     if (getenv("PD_DEVMODE")) cheats_devmode = 1;

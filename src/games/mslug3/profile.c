@@ -55,6 +55,7 @@ static const ProfileWindow WINDOWS[] = {
     {0x026084, 0x0260B4},     /* fat: the food counter runs down, slim at 0 */
     {0x036B7C, 0x036B84},     /* developer mode copied to 0x10F002 (0x36B7C) */
     {0x0432EC, 0x0433E0},     /* status object: character $7E, lives $7F (from the BIOS lives option) */
+    {0x02C948, 0x02C958},     /* BLOOD soft dip check (tst.b 0x10FD92) */
     {0x0ECEA8, 0x0ECEC2},     /* new game: start mission set to 0 (0xECEBE -> 0xED9F4) */
     {0x0ED10C, 0x0ED130},     /* mission controller: loads the mission to start at (0xED116) */
     {0x0ED2D8, 0x0ED2E4},     /* section byte set to 0xFF once the mission runs (0xED2DE) */
@@ -67,7 +68,7 @@ const GameProfile game_profile = {
     .subtitle = "",
     .windows = WINDOWS,
     .n_windows = (int)(sizeof WINDOWS / sizeof WINDOWS[0]),
-    .windows_sha256 = "5d67cc3d0c75d6e5524a586867ece93a304f6ac673d41211e66891e8c6f6a96f",
+    .windows_sha256 = "486a1dad4ba623e1cb4ace44d21b2c677c7999a18478f962fd53fb86ea194253",
     .vehicles = VEHICLES,
     .n_vehicles = (int)(sizeof VEHICLES / sizeof VEHICLES[0]),
     .sounds = NULL,
@@ -144,6 +145,13 @@ const GameProfile game_profile = {
        snowman into a zombie); the transformation routines (0x260D8, by the requested form) take
        any current form, but the cheat keeps to the game's changes. */
     .form_normal_first = 1,
+
+    /* Blood: the soft dips in the P ROM header (US 0x2C9C) are CONTINUE, DIFFICULTY, PLAY TIME,
+     * DEMO SOUND, PLAY MANUAL, CREDIT/LEVEL, NEXT, LANGUAGE and BLOOD (OFF by default in the US
+     * and Europe); the BIOS keeps them from 0x10FD8A, so BLOOD is the byte 0x10FD92, read by
+     * 0x2C948 (tst.b; set: red blood). */
+    .blood_word = 0x10FD92u,
+    .blood_mask = 0xFF00u,
 
     /* Main loop: waits at 0x5CDC-0x5CE2 (cmpi.b #2,-$2BE8(a5): VBlanks since the last logic cycle)
      * and exits at 0x5CE4, storing that count at -$2BE5(a5) = 0x10541B: normally 2 (30 Hz), more

@@ -27,7 +27,8 @@ replayed with --replay --name NAME and no --script: the missing <name>_script.tx
 inputs), _date.txt and _frames.txt (MAME's playback length) are written from the recording.
 
 PD_POKE (RAM writes at given frames, tools/mame/scripted_run.lua) is kept in <out>/<name>_poke.txt,
-and PD_DEVMODE, PD_DEVMODE_COPY and PD_DIPS (developer mode and debug dips) in <name>_env.txt
+and PD_DEVMODE, PD_DEVMODE_COPY, PD_DIPS and PD_BLOOD (developer mode, debug dips, red blood) in
+<name>_env.txt
 (KEY=VALUE lines); both are applied again on --replay, and the port's tests read the same files.
 
 --replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
@@ -49,7 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPO = Path(__file__).resolve().parents[1]
 FPS = 59.1856
-RUN_ENV = ("PD_DEVMODE", "PD_DEVMODE_COPY", "PD_DIPS")   # kept per run in <name>_env.txt
+RUN_ENV = ("PD_DEVMODE", "PD_DEVMODE_COPY", "PD_DIPS", "PD_BLOOD")   # kept per run in <name>_env.txt
 
 # Frames (screen:frame_number()) of the menu steps; checked with screenshots in MAME.
 START = {

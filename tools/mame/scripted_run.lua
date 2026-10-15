@@ -10,6 +10,7 @@
 --                        by cartridge code, PC < 0xC00000), as src/port/cheats.c does
 --   PD_DEVMODE_COPY=hex  the game's copy of the mode (default 10C2BE, Metal Slug X; Metal Slug 3: 10F002)
 --   PD_DIPS=hex          debug dips (word 0x10F000) forced on for cartridge code, as the port does
+--   PD_BLOOD=word,mask   the BLOOD soft dip read as on (the port's red blood option)
 --   PD_FINGERPRINTS_SCRIPT  path of fingerprints.lua (run afterwards; it loads inputs.lua through
 --                        PD_INPUTS_SCRIPT)
 --   PD_EXTRA_SCRIPT      optional: another script to run too (cycles.lua needs --debug)
@@ -87,6 +88,14 @@ if os.getenv("PD_DEVMODE") then
     local copy = tonumber(os.getenv("PD_DEVMODE_COPY") or "10C2BE", 16)
     script_dev_copy_tap = mem:install_read_tap(copy, copy + 1, "pd_devcopy", function(offset, data, mask)
         if cart() and (mask & 0xFF00) ~= 0 then return (data & 0x00FF) | 0x0100 end
+    end)
+end
+-- PD_BLOOD="word,mask" (hex): the BLOOD soft dip byte under the mask reads 1 (the port's red blood).
+local blood_word, blood_mask = string.match(os.getenv("PD_BLOOD") or "", "(%x+),(%x+)")
+if blood_word then
+    blood_word, blood_mask = tonumber(blood_word, 16), tonumber(blood_mask, 16)
+    script_blood_tap = mem:install_read_tap(blood_word, blood_word + 1, "pd_blood", function(offset, data, mask)
+        if cart() and (mask & blood_mask) ~= 0 then return (data & ~blood_mask) | (blood_mask & 0x0101) end
     end)
 end
 local dips = tonumber(os.getenv("PD_DIPS") or "0", 16)

@@ -235,7 +235,7 @@ void fe_service(void) { test_frames = 30; }
 void fe_apply_blood(void)
 {
     ng_forced_read[NG_FORCED_BLOOD] = (NgForcedRead){cfg.blood && profile_supported(), game_profile.blood_word,
-                                                     game_profile.blood_mask, 0x0001, 0, 0};
+                                                     game_profile.blood_mask, (uint16_t)(game_profile.blood_mask & 0x0101), 0, 0};
 }
 /* Developer menu (cheats.h): only with developer mode on and during a mission. */
 void fe_dev_menu(void)
