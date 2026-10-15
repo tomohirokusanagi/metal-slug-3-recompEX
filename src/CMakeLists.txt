@@ -200,6 +200,15 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                              --frames ${frames} --date ${date}
                              --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_play_${run}_fingerprints_port.txt)
             set_tests_properties(mslug3_play_${run}_vs_mame PROPERTIES LABELS mslug3)
+            if(EXISTS "${base}_replay_mame.wav")           # mame_run.py --replay --wav
+                add_test(NAME mslug3_play_${run}_audio_vs_mame
+                         COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                                 --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                                 --inputs ${base}_replay_inputs.txt --reference ${base}_replay_mame.wav
+                                 --frames ${frames} --date ${date}
+                                 --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_play_${run}_port.wav)
+                set_tests_properties(mslug3_play_${run}_audio_vs_mame PROPERTIES LABELS mslug3)
+            endif()
         endif()
     endforeach()
     # The YM2610 probes behind the ADPCM-B changes to ymfm (docs/ADPCM_B.md): the port's chip

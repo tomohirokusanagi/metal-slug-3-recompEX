@@ -222,8 +222,10 @@ Details in `docs/ROM_MAP.md`.
 
 - [x] ADPCM-B as MAME 0.289's, learned as a black box (`docs/ADPCM_B.md`, approved method:
       "vía 2"). Repeat mode not covered yet.
+- [x] SSG noise after the first-boot watchdog reset (MAME's SSG is reset at its last stream
+      update): Phase 3, `docs/PHASE3_RECOMP.md`.
 - [ ] SSG: in Metal Slug X's runs some SSG steps come one sample apart from MAME (2:9
-      resampler phase). Study with `tools/mame/ym_probe.lua` like the ADPCM-B.
+      resampler phase). Study with `tools/ymprobe/run_probe.py` like the ADPCM-B.
 - [ ] Metal Slug 3's profile (cheats, debug, logo, sound names); until then the menu says
       "Unrecognized game version".
 - [ ] Metal Slug X's audio against MAME (stage 3) differs from 10.2 s on, before and after

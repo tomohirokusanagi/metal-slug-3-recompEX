@@ -16,8 +16,8 @@ the start of 3). Two differences from MAME found by that recording are open (bel
   (20 M cycles from reset) and `lockstep_mslug3_game` (120 M cycles from a MAME dump at frame
   5 000 of the scripted game, in Mission 1: 10.3 M instructions).
 - Metal Slug X: its 20 tests pass, including its two lockstep tests.
-- `ctest`: **28/29** (9 Metal Slug 3, 20 Metal Slug X): every test but
-  `mslug3_play_partida1_vs_mame` (below); interpreter-only build **24/24**.
+- `ctest`: **29/30** (10 Metal Slug 3, 20 Metal Slug X): every test but
+  `mslug3_play_partida1_vs_mame` (below).
 
 ## Where Metal Slug 3's code runs
 
@@ -48,9 +48,10 @@ instructions. Full report: `docs/PHASE3_COVERAGE.md`.
 
 ## The user's recording against MAME (`mslug3_play_partida1_vs_mame`)
 
-59 799 frames: **every image identical**; 74 of 59 438 VBlanks differ in RAM, all in the same way,
-and the audio differs from 96.46 s on. Both happen with the interpreter only too: they are not
-recompilation errors.
+59 799 frames: **every image identical**, and **the audio identical** sample for sample
+(56 130 550 samples, `mslug3_play_partida1_audio_vs_mame`) after the SSG fix below. 74 of 59 438
+VBlanks differ in RAM, all in the same way; this also happens with the interpreter only: it is
+not a recompilation error.
 
 - **VBlank interrupt boundary.** In 53 VBlanks MAME takes the VBlank interrupt one instruction
   earlier or later than the port (the game is in its wait loop `cmpi.b #2,-$2be8(a5)` /
@@ -63,10 +64,28 @@ recompilation errors.
   - In about 10 000 other frames with the same margins MAME agrees with the port. Moving the
     VBlank (+27 cycles) or the Bcc.b sampling breaks the other runs; +28 changes nothing.
     YM2610 timers, I/O and sound commands are not near those VBlanks.
-- **SSG noise.** At 96.46 s the Z80 raises the volume of SSG channel C with noise enabled
-  (`R07=1C`, `R0A=01`): from then on the noise output differs. The noise generator's state in
-  the port does not match MAME's (the attract and scripted runs never made it audible). This is
-  the SSG study already pending (CLAUDE.md, Metal Slug X's audio).
+- **SSG noise (fixed).** At 96.46 s the Z80 raised the volume of SSG channel C with noise
+  enabled (`R07=1C`, `R0A=01`), and the noise differed from then on: MAME's noise generator was
+  497 steps ahead of the port's. Found as a black box:
+  - **Probes** (`tools/ymprobe/run_probe.py`, `tools/mame/ym_probe.lua`, scripts in
+    `analysis\phase3\ssg`): noise only on channel A, decoded bit by bit from MAME's recording.
+    MAME's generator is the port's: the same 17-bit LFSR (seed 1 at power-on), the same rate for
+    every period, and the same behaviour when the period changes (200 changes, 0 steps apart).
+    On a second boot (saved NVRAM, no watchdog reset) its phase equals the port's.
+  - **The difference is the first-boot watchdog reset.** In the recording, MAME's phase at
+    96.46 s, rebuilt from the audio difference (it is exactly channel C's volume-1 level), is 497
+    steps (994 SSG clocks) ahead.
+  - **Model:** MAME's SSG is a separate device (ymfm's `ssg_override`) whose stream is updated
+    lazily, at its register writes and every 20 ms. The soft reset does not update it, so the
+    SSG is in effect reset at its last update (4.880 s; reset at 4.884 s). The port clocks the
+    SSG inside each output sample (5 or 4 clocks), so after the reset it runs the clocks of the
+    samples since that update (999) less those of the extra sample the reset adds (5): 994.
+    Other values break the audio (2, 4, 5, 7, 8 tried).
+  - Code: `src/neogeo/sound.c` (`SSG_UPDATE_PERIOD`), `ym2610::ssg_clock` in ymfm (`PORT
+    CHANGE`). Save states change format (version 4).
+  - Not a MAME save-state reader: `tools/mame/save_states.lua` saves states at given frames;
+    the noise state sits at offset 90187 of the decompressed `mslug3` state, but the state is
+    the SSG at its last stream update, not at the save, so it only bounds the phase.
 
 ## Changes
 
@@ -91,6 +110,6 @@ recompilation errors.
 
 ## Pending
 
-- The two differences above (decision pending with the user).
+- The VBlank interrupt boundary above (time-boxed study, then documented as residual).
 - Missions 3-5: more recordings when available.
 - Phase close: report and CLAUDE.md.

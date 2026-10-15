@@ -47,6 +47,16 @@
 #define Z80_RETN_LAST_STEP 1218          /* z80.h decoder steps (see tick_z80) */
 #define Z80_RETI_LAST_STEP 1252
 #define FINE_WINDOW 600                  /* 68000 cycles = 50 us */
+/* MAME's YM2610 SSG is a separate sound device (ymfm's ssg_override) whose stream is brought up
+   to date lazily: when its registers are written and when the sound system updates every stream,
+   every 20 ms from power-on. The soft reset does not update it first, so in effect the SSG is
+   reset at its last update: the time since then is run again by the reset SSG. Here the SSG is
+   clocked inside each output sample (ymfm's 2:9 resampler: 5 SSG clocks in even samples, 4 in
+   odd ones), so after the reset it runs the clocks of the samples since that update, less those
+   of the extra sample the reset adds (MAME's separate SSG does not run it). Measured: the SSG
+   noise generator's phase after Metal Slug 3's first-boot watchdog reset (994 clocks: 999 - 5)
+   and the audio of the user's recording; tools/ymprobe, docs/PHASE3_RECOMP.md. */
+#define SSG_UPDATE_PERIOD (MASTER_HZ / 50)
 #define AUDIO_CAP 65536                  /* stereo samples in the ring buffer */
 
 static struct {
@@ -65,6 +75,9 @@ static struct {
     int64_t fine_until;                  /* 68000 cycle */
     int16_t audio[AUDIO_CAP][2];
     uint32_t write_pos, read_pos;
+    int64_t ym_samples;                  /* samples the chip has made (ymfm resampler index) */
+    int64_t ssg_update;                  /* last 20 ms update period of MAME's SSG stream */
+    int64_t ssg_clocks;                  /* SSG clocks since the last update of that stream */
 } s;
 
 int ng_audio_enabled;
@@ -93,9 +106,12 @@ static int16_t saturate(double v)
     return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
 }
 
+static int ssg_clocks_in(int64_t sample_index) { return sample_index & 1 ? 4 : 5; }
+
 static void sample(void)
 {
     int32_t o[3];
+    s.ssg_clocks += ssg_clocks_in(s.ym_samples++);
     ym_generate(o);
     if (!ng_audio_enabled) return;
     /* MAME mix (neogeo_stereo): SSG x0.84 to both channels; FM left/right x0.98. */
@@ -160,6 +176,7 @@ static void port_write(uint16_t p, uint8_t v)
             if (ym_addr[0] == 0x28 && (v & 0xF0)) ng_notes.fm++;               /* FM key on */
             else if (ym_addr[0] >= 0x08 && ym_addr[0] <= 0x0A && (v & 0x1F)) ng_notes.ssg++;
             else if (ym_addr[0] == 0x10 && (v & 0x80)) ng_notes.adpcm_b++;     /* ADPCM-B start */
+            if (ym_addr[0] < 0x10) s.ssg_clocks = 0;           /* SSG register: MAME updates the SSG */
         } else if (ym_addr[1] == 0x00 && !(v & 0x80) && (v & 0x3F)) {
             ng_notes.adpcm_a++;                                                /* ADPCM-A key on */
         }
@@ -229,6 +246,10 @@ static void peripherals_until(int64_t t)
             s.timer[n] = -1;
             ym_timer_expired((uint32_t)n);
         } else {
+            if (next / SSG_UPDATE_PERIOD != s.ssg_update) {   /* MAME's 20 ms stream update */
+                s.ssg_update = next / SSG_UPDATE_PERIOD;
+                s.ssg_clocks = 0;
+            }
             sample();
             s.n_samples++;
             s.next_sample = ((s.n_samples + 1) * MASTER_HZ + SAMPLE_HZ - 1) / SAMPLE_HZ + SAMPLE_PHASE;
@@ -376,5 +397,8 @@ void ng_sound_reset(void)
     s.timer[0] = s.timer[1] = -1;
     s.busy_end = 0;
     ym_reset();
+    if (s.t / SSG_UPDATE_PERIOD != s.ssg_update) s.ssg_clocks = 0;   /* an update since the last sample */
+    int64_t redo = s.ssg_clocks - ssg_clocks_in(s.ym_samples);       /* see SSG_UPDATE_PERIOD */
+    if (redo > 0) ym_ssg_clock((uint32_t)redo);
     sample();                            /* MAME's stream emits one more sample (see above) */
 }
