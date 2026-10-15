@@ -228,8 +228,9 @@ const char *cheats_weapon_name(int weapon)
 }
 
 /* ------------------------------------------------------------------ developer menu */
-/* Frame script relative to the request: SELECT held 0-29, D pressed 6-9 (pause); SELECT held
- * 40-69, D pressed 46-49 (menu). The game reads inputs once per logic tick (2 frames). */
+/* Frame script relative to the request: one key held 0-29 with the other pressed 6-9 (pause),
+ * again held 40-69 with the other pressed 46-49 (menu); which is held depends on the game
+ * (game_profile.dev_menu). The game reads inputs once per logic tick (2 frames). */
 static int dev_frame = -1;
 
 void cheats_dev_menu(void)
@@ -241,7 +242,9 @@ void cheats_input(uint8_t *joy, uint8_t *system)
 {
     if (dev_frame < 0) return;
     int f = dev_frame++;
-    if ((f < 30) || (f >= 40 && f < 70)) *system |= NG_SELECT;
-    if ((f >= 6 && f < 10) || (f >= 46 && f < 50)) *joy |= NG_D;
+    int held = (f < 30) || (f >= 40 && f < 70), pressed = (f >= 6 && f < 10) || (f >= 46 && f < 50);
+    int d_first = game_profile.dev_menu == DEV_MENU_D_SELECT;
+    if (d_first ? pressed : held) *system |= NG_SELECT;
+    if (d_first ? held : pressed) *joy |= NG_D;
     if (dev_frame >= 70) dev_frame = -1;
 }

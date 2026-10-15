@@ -11,6 +11,7 @@
 typedef struct { uint32_t first, last; } ProfileWindow;
 typedef struct { int type; const char *name; } CheatVehicle;
 typedef struct { int form; const char *name; } CheatForm;
+enum { DEV_MENU_SELECT_D = 1, DEV_MENU_D_SELECT = 2 };
 
 /* Sound driver commands: driver mode (00 music, 10 effects, 11 voices), command, duration in
  * tenths of a second (0xFFFF = looping) and name. */
@@ -104,7 +105,9 @@ typedef struct {
     /* In game without game_state: BIOS player status (0x10FDB6 + player) = 1 and the player
        object's pointer at object_table_ptr pointing to its table. */
     uint32_t object_table_ptr;
-    /* The developers' menu opens with SELECT + D twice (cheats_dev_menu); 0: not verified. */
+    /* The developers' menu (cheats_dev_menu), with the developer mode on: a combination pressed
+       twice, the first one pauses. DEV_MENU_SELECT_D: SELECT held, D pressed (Metal Slug X);
+       DEV_MENU_D_SELECT: D held, SELECT pressed (Metal Slug 3); 0: not verified. */
     int dev_menu;
     /* Transformations the form cheat offers (forms[0]: normal, whose form depends on the weapon:
        rom_weapon_form, a byte per weapon), the food counter (player table word) that keeps the

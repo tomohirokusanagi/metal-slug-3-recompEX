@@ -160,6 +160,12 @@ const GameProfile game_profile = {
        any current form, but the cheat keeps to the game's changes. */
     .form_normal_first = 1,
 
+    /* Developer menu: 0x5E50 (MVS, developer mode copy $7002(a5) on) asks for the pause when the
+     * player's SELECT is held (bits 1 / 3 of -$7F62(a5) = 0x10009E, from 0x380000) and D is newly
+     * pressed (bit 7 of -$7F5D(a5) / -$7F57(a5) = 0x1000A3 / 0x1000A9, the joystick's changes,
+     * 0x3C26); paused, the same again opens the menu (0x6054 -> 0x609C). As in Metal Slug X. */
+    .dev_menu = DEV_MENU_SELECT_D,
+
     /* Blood: the soft dips in the P ROM header (US 0x2C9C) are CONTINUE, DIFFICULTY, PLAY TIME,
      * DEMO SOUND, PLAY MANUAL, CREDIT/LEVEL, NEXT, LANGUAGE and BLOOD (OFF by default in the US
      * and Europe); the BIOS keeps them from 0x10FD8A, so BLOOD is the byte 0x10FD92, read by

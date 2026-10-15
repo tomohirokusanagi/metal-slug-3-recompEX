@@ -13,9 +13,10 @@ Notes:
 Usage:
   python compare_fingerprints.py MAME.txt PORT.txt [KNOWN.txt]
 Returns 0 if everything matches; 1 if there are differences (and lists them).
-KNOWN.txt (optional): VBlanks known to differ, one per line or as FIRST-LAST ('#' comments).
-The VBlanks must then differ exactly there: a new difference fails, and so does a known one
-that no longer differs.
+KNOWN.txt (optional): VBlanks known to differ, one per line or as FIRST-LAST ('#' comments),
+and image frames as F<n> (the port's frame number; a VBlank interrupt taken one instruction apart
+can move a video write by a line). They must then differ exactly there: a new difference fails,
+and so does a known one that no longer differs.
 """
 from __future__ import annotations
 
@@ -40,11 +41,13 @@ def main() -> int:
         return 2
     mv, mf = read_fingerprints(Path(sys.argv[1]))
     pv, pf = read_fingerprints(Path(sys.argv[2]))
-    known = set()
+    known, known_f = set(), set()
     if len(sys.argv) == 4:
         for line in Path(sys.argv[3]).read_text().splitlines():
-            item = line.split("#")[0].strip()           # a VBlank or a range FIRST-LAST
-            if item:
+            item = line.split("#")[0].strip()           # a VBlank, a range FIRST-LAST or F<frame>
+            if item.startswith("F"):
+                known_f.add(int(item[1:]))
+            elif item:
                 first, _, last = item.partition("-")
                 known.update(range(int(first), int(last or first) + 1))
     common_v = sorted(set(mv) & set(pv))
@@ -63,6 +66,11 @@ def main() -> int:
         if gone:
             print("  first known VBlanks that now match:", gone[:10])
         diff_v = unexpected + gone
+    if known_f:
+        unexpected_f = sorted(set(diff_f) - known_f)
+        gone_f = sorted(known_f - set(diff_f))
+        print(f"  known differing frames: {len(known_f)}; unexpected: {len(unexpected_f)}; no longer differing: {len(gone_f)}")
+        diff_f = unexpected_f + gone_f
     if diff_v:
         print("  first differing VBlanks:", diff_v[:10])
     if diff_f:
