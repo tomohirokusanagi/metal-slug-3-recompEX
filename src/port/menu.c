@@ -265,7 +265,9 @@ static const char *help_en(int op)
     case OP_DEBUG: return "68000 load, slowdown, sprites, palette, RAM";
     case OP_CHEATS: return "Weapons, bombs, lives, invincibility";
     case OP_DEBUG_PAGE: return "The developers' own debug switches and hidden menu";
-    case OP_GIVE_WEAPON: return "</>: choose, Enter/A: give it (during a mission)";
+    case OP_GIVE_WEAPON:
+        return game_profile.item_type ? "</>: choose, Enter/A: its item appears in front of you"
+                                      : "</>: choose, Enter/A: give it (during a mission)";
     case OP_VEHICLE: return "</>: choose, Enter/A: it appears in front of you";
     case OP_SOLDIER: return "Takes effect when the player respawns";
     case OP_START_MISSION: return "New games start at this mission";

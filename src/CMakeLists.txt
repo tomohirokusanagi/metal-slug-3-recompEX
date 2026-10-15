@@ -228,7 +228,9 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                              PROPERTIES LABELS mslug3 ENVIRONMENT "PD_START_MISSION=4")
     endif()
     # Phase 4: the RAM cheats (cheats.c through PD_CHEAT) against a MAME run that writes the same
-    # bytes at the same moments (PD_POKE in <run>_poke.txt): weapon, bombs, lives, soldier.
+    # bytes at the same moments (PD_POKE in <run>_poke.txt): the Heavy Machine Gun's item (the
+    # bytes its spawn changed, PD_SPAWN_POKES), picked up by the bot; the pistol given directly
+    # (with its form); bombs, lives, soldier.
     set(ch ${PD_ANALYSIS}/phase4/cheats/cheats)
     if(EXISTS "${ch}_fingerprints.txt" AND EXISTS "${ch}_mame.wav")
         file(READ "${ch}_date.txt" date)
@@ -251,7 +253,7 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                          --inputs ${ch}_inputs.txt --reference ${ch}_mame.wav --frames ${frames} --date ${date}
                          --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_cheats_port.wav)
         set_tests_properties(mslug3_cheats_vs_mame mslug3_cheats_audio_vs_mame PROPERTIES LABELS mslug3
-                             ENVIRONMENT "PD_CHEAT=3240,weapon,0,12\;3600,bombs,0,63\;3900,lives,0,7\;4200,soldier,0,1\;4500,weapon,0,5")
+                             ENVIRONMENT "PD_CHEAT=3300,weapon,0,5\;3500,weapon,0,0\;3600,bombs,0,63\;3900,lives,0,7\;4200,soldier,0,1")
     endif()
     # The form cheat the same way (phase4/forms/run): fat (its food counter kept every frame),
     # mummy, normal, zombie, normal, snowman.

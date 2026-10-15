@@ -50,12 +50,18 @@ int cheats_in_game(int player)
 
 int cheats_weapons(void) { return (int)game_profile.weapons; }
 
-/* Same effect as the game's own pickup routine (Metal Slug X 0xC0928, Metal Slug 3 0x21DC8) minus
- * the announcer: weapon, its sub-type, initial ammo and the player object's flags, all from the
- * game's tables in the ROM. */
+static int spawn_item(int kind);
+static int normal_form(int p);
+
+/* With weapon items (Metal Slug 3): the weapon's item appears in front of player 1 and the game
+ * gives it when picked up (sprite, announcer, ammo). Otherwise, the same effect as the game's own
+ * pickup routine (Metal Slug X 0xC0928, Metal Slug 3 0x21DC8) minus the announcer: weapon, its
+ * sub-type, initial ammo and the player object's flags, all from the game's tables in the ROM,
+ * and the normal form for the new weapon requested (the pistol or a weapon in the hands). */
 int cheats_give_weapon(int player, int weapon)
 {
     if (!cheats_in_game(player) || weapon < 0 || weapon >= cheats_weapons()) return 0;
+    if (game_profile.item_type && game_profile.weapon_items[weapon]) return spawn_item(game_profile.weapon_items[weapon]);
     int p = player & 1;
     uint32_t obj = object_of(p);
     *ram8(field8(p, game_profile.table_weapon)) = (uint8_t)weapon;
@@ -64,6 +70,8 @@ int cheats_give_weapon(int player, int weapon)
     ram16(field16(p, game_profile.table_ammo), rom16(game_profile.rom_weapon_ammo + weapon * game_profile.rom_weapon_ammo_stride));
     *ram8(obj + 0x94) = game_profile.rom_weapon_flag ? rom8(game_profile.rom_weapon_flag + weapon) : 0;
     if (game_profile.rom_weapon_flag) *ram8(obj + 0x95) = 0;
+    if (game_profile.rom_weapon_form && cheats_form(p) <= 1)        /* normal: 0 pistol, 1 weapon */
+        *ram8(obj + game_profile.object_form + 1) = (uint8_t)normal_form(p);
     return 1;
 }
 
@@ -144,12 +152,23 @@ int cheats_set_form(int player, int form)
    (spawn_head and the type, x and y words) below the game's stack and calls the routine
    (ng_call68k) while the game waits for the VBlank, so the object is created exactly as the stage
    would. */
-static int spawn_type = -1;
+static int spawn_type = -1, spawn_param = -1;
 
 int cheats_spawn_type(int type)
 {
     if (!cheats_in_game(0)) return 0;
     spawn_type = type;
+    spawn_param = -1;
+    return 1;
+}
+
+/* Item records carry parameters: [kind, 0xFFFF, 0, 0, 0] (as the stages' items: no time limit,
+   the object's first variant). */
+static int spawn_item(int kind)
+{
+    if (!cheats_in_game(0)) return 0;
+    spawn_type = (int)game_profile.item_type;
+    spawn_param = kind;
     return 1;
 }
 
@@ -158,11 +177,14 @@ int cheats_spawn_vehicle(int vehicle)
     return vehicle >= 0 && vehicle < game_profile.n_vehicles && cheats_spawn_type(game_profile.vehicles[vehicle].type);
 }
 
-static void spawn_now(int type)
+static void spawn_now(int type, int param)
 {
-    uint8_t r[10];
+    uint8_t r[20] = {0};
+    int len = param >= 0 ? 20 : 10;
     memcpy(r, game_profile.spawn_head, 4);
-    uint32_t x = game_profile.spawn_x, y = game_profile.spawn_y;
+    r[1] = (uint8_t)len;
+    if (param >= 0) { r[10] = (uint8_t)(param >> 8); r[11] = (uint8_t)param; r[12] = r[13] = 0xFF; }
+    uint32_t x = param >= 0 ? game_profile.item_x : game_profile.spawn_x, y = game_profile.spawn_y;
     if (game_profile.spawn_layer) {
         uint32_t obj = object_of(0);
         x += (ram32(obj + 0x3C) >> 16) - (ram32(game_profile.spawn_layer) >> 16);
@@ -179,7 +201,7 @@ static void spawn_now(int type)
     static uint8_t before[sizeof ng.ram];
     if (cheats_spawn_log) memcpy(before, ng.ram, sizeof ng.ram);
     for (uint32_t i = 0; i < sizeof scratch; i++) scratch[i] = *ram8(rec + i);
-    for (int i = 0; i < 10; i++) bus_w8(rec + i, r[i]);
+    for (int i = 0; i < len; i++) bus_w8(rec + i, r[i]);
     uint32_t d[8] = {0}, a[8] = {0};
     a[0] = rec;
     a[5] = 0x108000;
@@ -210,7 +232,7 @@ void cheats_frame(void)
     }
     /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
-        if (cheats_in_game(0)) spawn_now(spawn_type);
+        if (cheats_in_game(0)) spawn_now(spawn_type, spawn_param);
         spawn_type = -1;
     }
     for (int p = 0; p < 2; p++) {

@@ -92,6 +92,7 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"Weapons, bombs, lives, invincibility", "Armas, bombas, vidas, invencibilidad"},
     {"The developers' own debug switches and hidden menu", "Interruptores y menu oculto de los desarrolladores"},
     {"</>: choose, Enter/A: give it (during a mission)", "</>: elegir, Enter/A: darla (en una mision)"},
+    {"</>: choose, Enter/A: its item appears in front of you", "</>: elegir, Enter/A: su caja aparece frente a ti"},
     {"Takes effect when the player respawns", "Se aplica cuando el jugador reaparece"},
     {"Press D in game: every enemy on screen dies", "Pulsa D en el juego: mueren todos los enemigos"},
     {"The game believes it runs on SNK's development hardware", "El juego cree correr en el hardware de desarrollo de SNK"},

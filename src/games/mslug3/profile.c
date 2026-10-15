@@ -49,6 +49,15 @@ static const CheatVehicle VEHICLES[] = {
     {0x38, "Walker (unknown)"}, {0x3C, "Pod (unknown)"},
 };
 
+/* Weapon items: the item object (type 0x374, 0x6B61A) takes its kind from the record's first
+   parameter; the kinds' records (0x6B122, 12 bytes) point to the routines that give the weapon
+   through the game's own 0x21CE2 (0x6BCF2-0x6BD46, 0x6BD4E, 0x6BDC0). Item kind per weapon
+   (0: no item, the pistol and weapon 1). */
+static const uint8_t WEAPON_ITEMS[18] = {
+    0x00, 0x00, 0x02, 0x03, 0x04, 0x01, 0x05, 0x0B, 0x0C, 0x0D, 0x0A, 0x0E, 0x07, 0x06, 0x09, 0x08,
+    0x10, 0x11,
+};
+
 /* Code that must be identical to the GOG copy's for this profile to be used (profile.c). */
 static const ProfileWindow WINDOWS[] = {
     {0x002830, 0x002850},     /* debug dips cleared on boot (0x283E) */
@@ -60,6 +69,7 @@ static const ProfileWindow WINDOWS[] = {
     {0x006658, 0x0068F4},     /* "SET DEBUG DIP": names, item -> bit table (0x6866), toggle (0x68A2) */
     {0x015180, 0x0151A0},     /* developer mode check (0x1518A) */
     {0x015444, 0x015484},     /* object type table: the vehicles (types 0x00-0x3C) */
+    {0x0157B8, 0x0157BC},     /* object type 0x374: the item */
     {0x016106, 0x01620C},     /* stage object records: command 8 (spawn_routine) */
     {0x021ADC, 0x021E06},     /* form tables (0x21ADC, 0x21AE8, 0x21B3E), the form request (0x21AFA),
                                  weapon records (0x21C2E, 10 bytes) and the pickup routine (0x21D68) */
@@ -69,6 +79,9 @@ static const ProfileWindow WINDOWS[] = {
     {0x036B7C, 0x036B84},     /* developer mode copied to 0x10F002 (0x36B7C) */
     {0x0432EC, 0x0433E0},     /* status object: character $7E, lives $7F (from the BIOS lives option) */
     {0x02C948, 0x02C958},     /* BLOOD soft dip check (tst.b 0x10FD92) */
+    {0x06B122, 0x06B1FE},     /* item kinds 0-0x11 (12-byte records) */
+    {0x06B61A, 0x06B65A},     /* the item object's start (variant from parameter 5) */
+    {0x06BCF2, 0x06BD4E},     /* item routines: weapon -> 0x21CE2 */
     {0x0ECEA8, 0x0ECEC2},     /* new game: start mission set to 0 (0xECEBE -> 0xED9F4) */
     {0x0ED10C, 0x0ED130},     /* mission controller: loads the mission to start at (0xED116) */
     {0x0ED2D8, 0x0ED2E4},     /* section byte set to 0xFF once the mission runs (0xED2DE) */
@@ -81,7 +94,7 @@ const GameProfile game_profile = {
     .subtitle = "",
     .windows = WINDOWS,
     .n_windows = (int)(sizeof WINDOWS / sizeof WINDOWS[0]),
-    .windows_sha256 = "7f6c7707e5b4a8222e8983b0ec1699d7d2b5cb9892ed44291d6a788f167b6a7b",
+    .windows_sha256 = "93d630ff9077facaf5768e33aa9d67392753e5dad1cae2397044c57f523cdbee",
     .vehicles = VEHICLES,
     .n_vehicles = (int)(sizeof VEHICLES / sizeof VEHICLES[0]),
     .sounds = MSLUG3_SOUNDS,
@@ -200,6 +213,9 @@ const GameProfile game_profile = {
     .spawn_routine = 0x16106u,
     .spawn_parent = 0x10044Cu,
     .spawn_head = {0x08, 0x0A, 0xFF, 0x00},
+    .item_type = 0x374,
+    .item_x = 0x40,
+    .weapon_items = WEAPON_ITEMS,
     .spawn_x_at = 4,
     .spawn_y_at = 6,
     .spawn_type_at = 8,
