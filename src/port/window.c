@@ -227,7 +227,14 @@ static float monitor_rate(void)
     const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
     return m && m->refresh_rate > 1 ? m->refresh_rate : 60.0f;
 }
-void fe_apply_volume(void) { if (audio) SDL_SetAudioStreamGain(audio, cfg.volume / 100.0f); }
+/* The ear hears loudness logarithmically: a linear gain left 10 % at only -20 dB (still loud).
+   The cube of the percentage gives -60 dB at 10 %, -31 dB at 30 %, -18 dB at 50 %. */
+static float volume_gain(void)
+{
+    float v = cfg.volume / 100.0f;
+    return v * v * v;
+}
+void fe_apply_volume(void) { if (audio) SDL_SetAudioStreamGain(audio, volume_gain()); }
 void fe_play(void) { play_frame = 0; }
 void fe_service(void) { test_frames = 30; }
 
@@ -626,7 +633,7 @@ int window_run(const Options *o)
             /* Initial 50 ms cushion of silence against jitter in the video pacing. */
             static const int16_t silence[NG_AUDIO_HZ / 20 * 2];
             SDL_PutAudioStreamData(audio, silence, (int)sizeof silence);
-            SDL_SetAudioStreamGain(audio, cfg.volume / 100.0f);
+            SDL_SetAudioStreamGain(audio, volume_gain());
             SDL_ResumeAudioStreamDevice(audio);
         }
         else { fprintf(stderr, "No audio: %s\n", SDL_GetError()); ng_audio_enabled = 0; }
