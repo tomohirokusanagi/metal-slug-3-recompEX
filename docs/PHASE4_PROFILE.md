@@ -1,6 +1,6 @@
 # Phase 4: Metal Slug 3's profile and frontend
 
-**Status: complete, awaiting approval (2026-10-15).** Goal: every frontend option of the Metal
+**Status: closed (2026-10-15).** Goal: every frontend option of the Metal
 Slug X port working with Metal Slug 3 and verified against MAME (menu, save states, cheats,
 developer mode and debug dips, red blood, title logo, sound player, original slowdown off).
 `ctest`: 59/59 (interpreter-only 55/55).
@@ -228,3 +228,14 @@ The VBlank handler turns the video shadow on (`0x3A0011`, `0x5AAA`) while it wor
 done (`0x3A0001`, `0x5B20`): in busy frames the top lines come out darker. It is the Debug page's
 "CPU load meter" for Metal Slug 3. **Against MAME** (`analysis\phase4\debug\loadmeter`): identical in
 RAM, image and audio; without the bit 848 frames differ.
+
+### After the user's test
+
+- **Weapon cheat:** the weapon given directly kept the pistol's sprite. Now the weapon's item
+  (object type `0x374`, kind from the record's first parameter; kinds `0x6B122`, routines
+  `0x6BCF2`... through the game's `0x21CE2`) appears in front of player 1 and the game gives it when
+  picked up. The pistol and weapon 1 have no item: given directly, requesting the normal form.
+  `mslug3_cheats_vs_mame` regenerated (the item picked up by the bot, the pistol given back).
+- **Volume:** the percentage is now a perceptual (cubic) gain: 10 % is -60 dB.
+- **Title logo:** with the 68000 turbo the title's sprites did not match; the capture runs at the
+  original speed.
