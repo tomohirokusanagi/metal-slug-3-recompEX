@@ -112,6 +112,15 @@ typedef struct {
     /* 1: from a form other than normal and fat the cheat goes back to normal first (the only
        change the game itself makes from them). */
     int form_normal_first;
+    /* Spawn record (cheats.c): its first 4 bytes (command, length 10, group, flags) and where the
+       type, x and y words go. */
+    uint8_t spawn_head[4];
+    uint8_t spawn_type_at, spawn_x_at, spawn_y_at;
+    /* 0: spawn_x / spawn_y are the record's x and y. Otherwise the address of the scroll layer's
+       screen position (two longs, 16.16) the record's x and y are relative to: the object then
+       appears at spawn_x / spawn_y from player 1 (its object's screen position, longs at +0x3C
+       and +0x40). */
+    uint32_t spawn_layer;
 } GameProfile;
 
 extern const GameProfile game_profile;

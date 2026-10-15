@@ -111,6 +111,10 @@ const GameProfile game_profile = {
     .spawn_parent = 0x101414u,
     .spawn_x = 0x100,                 /* the stage's SV-001 record: x 256 (on screen), y 96 */
     .spawn_y = 0x60,
+    .spawn_head = {0x07, 0x0A, 0x09, 0x80},   /* group 9: none; flags 0x80: x on the screen */
+    .spawn_type_at = 4,
+    .spawn_x_at = 6,
+    .spawn_y_at = 8,
     /* Player status objects 0x101204 / 0x1012B4: +0x83 soldier (0 Marco, 1 Eri, 2 Tarma, 3 Fio,
      * soldier select order), +0x82 the same as internal character, +0x84 lives (from the HERO
      * soft dip, 0xC942C). */

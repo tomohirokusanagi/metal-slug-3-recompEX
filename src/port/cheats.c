@@ -1,6 +1,9 @@
 /* Debug mode and cheats (Phase 7B): see cheats.h. Addresses in profile.h. */
 #include "cheats.h"
 
+#include <stdio.h>
+#include <string.h>
+
 #include "neogeo.h"
 #include "profile.h"
 
@@ -8,6 +11,7 @@ uint16_t cheats_dips;
 static int keep_fat[2];
 int cheats_devmode;
 int cheats_start_mission;
+FILE *cheats_spawn_log;
 
 const char *const CHEATS_SOLDIER_NAME[4] = {"Marco", "Eri", "Tarma", "Fio"};
 
@@ -133,14 +137,15 @@ int cheats_set_form(int player, int form)
 }
 
 /* ------------------------------------------------------------------ spawning objects */
-/* The stages create their objects from records read by the routine at 0x1A0A6 (command 7,
-   0x1A10A): [7, length, group, flags, type*4 (word), x, y, parameters...]. Flags bit 7: x is
-   relative to the screen. The port builds such a record below the game's stack and calls the
-   routine (ng_call68k) while the game waits for the VBlank, so the object is created exactly as
-   the stage would. */
+/* The stages create their objects from records read by a routine of the game (spawn_routine):
+   Metal Slug X 0x1A0A6, command 7: [7, length, group, flags, type*4, x, y, parameters...] (flags
+   bit 7: x relative to the screen); Metal Slug 3 0x16106, command 8: [8, length, group, flags,
+   x, y, type*4, parameters...] (flags 0: x and y on the screen). The port builds such a record
+   (spawn_head and the type, x and y words) below the game's stack and calls the routine
+   (ng_call68k) while the game waits for the VBlank, so the object is created exactly as the stage
+   would. */
 static int spawn_type = -1;
 
-/* Record [7, length 10, group 9 (none), flags 0x80 (x on screen), type, x, y]. */
 int cheats_spawn_type(int type)
 {
     if (!cheats_in_game(0)) return 0;
@@ -155,9 +160,25 @@ int cheats_spawn_vehicle(int vehicle)
 
 static void spawn_now(int type)
 {
-    const uint8_t r[10] = {0x07, 0x0A, 0x09, 0x80, (uint8_t)(type >> 8), (uint8_t)type,
-                           game_profile.spawn_x >> 8, game_profile.spawn_x & 0xFF, game_profile.spawn_y >> 8, game_profile.spawn_y & 0xFF};
+    uint8_t r[10];
+    memcpy(r, game_profile.spawn_head, 4);
+    uint32_t x = game_profile.spawn_x, y = game_profile.spawn_y;
+    if (game_profile.spawn_layer) {
+        uint32_t obj = object_of(0);
+        x += (ram32(obj + 0x3C) >> 16) - (ram32(game_profile.spawn_layer) >> 16);
+        y += (ram32(obj + 0x40) >> 16) - (ram32(game_profile.spawn_layer + 4) >> 16);
+    }
+    const struct { uint8_t at; uint32_t v; } w[3] = {
+        {game_profile.spawn_type_at, (uint32_t)type}, {game_profile.spawn_x_at, x & 0xFFFF}, {game_profile.spawn_y_at, y & 0xFFFF}};
+    for (int i = 0; i < 3; i++) { r[w[i].at] = (uint8_t)(w[i].v >> 8); r[w[i].at + 1] = (uint8_t)w[i].v; }
+    /* The record and the call's stack go below the game's stack, and that memory is put back
+       afterwards: only the routine's effects stay (the game may be using that area later, e.g.
+       the VBlank interrupt). */
     uint32_t sp = ng_cpu.a[7] & ~1u, rec = sp - 0x400;
+    uint8_t scratch[0x400];
+    static uint8_t before[sizeof ng.ram];
+    if (cheats_spawn_log) memcpy(before, ng.ram, sizeof ng.ram);
+    for (uint32_t i = 0; i < sizeof scratch; i++) scratch[i] = *ram8(rec + i);
     for (int i = 0; i < 10; i++) bus_w8(rec + i, r[i]);
     uint32_t d[8] = {0}, a[8] = {0};
     a[0] = rec;
@@ -165,6 +186,13 @@ static void spawn_now(int type)
     a[6] = game_profile.spawn_parent;
     a[7] = sp - 0x100;
     ng_call68k(game_profile.spawn_routine, d, a, 2000000);
+    for (uint32_t i = 0; i < sizeof scratch; i++) *ram8(rec + i) = scratch[i];
+    if (cheats_spawn_log) {                         /* the RAM the call changed, as PD_POKE entries */
+        for (uint32_t i = 0; i < sizeof ng.ram; i++)
+            if (ng.ram[i] != before[i])
+                fprintf(cheats_spawn_log, "%llu,%06X,%02X;", (unsigned long long)ng.frames - 1, 0x100000u + i, ng.ram[i]);
+        fflush(cheats_spawn_log);
+    }
 }
 
 /* Every frame: keeps a fat soldier fat (food counter topped up) until he dies or the cheat is

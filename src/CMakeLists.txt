@@ -275,6 +275,33 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
         set_tests_properties(mslug3_forms_vs_mame mslug3_forms_audio_vs_mame PROPERTIES LABELS mslug3
                              ENVIRONMENT "PD_CHEAT=3240,form,0,2\;3500,form,0,3\;3800,form,0,0\;4000,form,0,7\;4400,form,0,0\;4800,form,0,6")
     endif()
+    # The vehicle cheat (phase4/vehicles/run): the Metal Slug and the elephant. The MAME run writes
+    # the RAM bytes the port's spawn changed (PD_SPAWN_POKES) at the same frames; both spawns are on
+    # frames where the game still waits through the next VBlank, since MAME writes after it.
+    set(ve ${PD_ANALYSIS}/phase4/vehicles/run/vehicles)
+    if(EXISTS "${ve}_fingerprints.txt" AND EXISTS "${ve}_mame.wav")
+        file(READ "${ve}_date.txt" date)
+        file(READ "${ve}_frames.txt" frames)
+        string(STRIP "${date}" date)
+        string(STRIP "${frames}" frames)
+        set(known)
+        if(EXISTS "${ve}_known_vblank.txt")
+            set(known --known-differences ${ve}_known_vblank.txt)
+        endif()
+        add_test(NAME mslug3_vehicles_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
+                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                         --inputs ${ve}_inputs.txt --reference ${ve}_fingerprints.txt
+                         --frames ${frames} --date ${date} ${known}
+                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_vehicles_fingerprints_port.txt)
+        add_test(NAME mslug3_vehicles_audio_vs_mame
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                         --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                         --inputs ${ve}_inputs.txt --reference ${ve}_mame.wav --frames ${frames} --date ${date}
+                         --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_vehicles_port.wav)
+        set_tests_properties(mslug3_vehicles_vs_mame mslug3_vehicles_audio_vs_mame PROPERTIES LABELS mslug3
+                             ENVIRONMENT "PD_CHEAT=3300,vehicle,0,0\;5700,vehicle,0,9")
+    endif()
     # Phase 3: games recorded by hand in MAME (MS3_Port/grabar_partida.bat, empty NVRAM), replayed
     # by mame_run.py --replay --name NAME into PD_ANALYSIS/phase3/play: mslug3_play_<NAME>_vs_mame.
     file(GLOB played ${PD_ANALYSIS}/phase3/play/*_replay_fingerprints.txt)

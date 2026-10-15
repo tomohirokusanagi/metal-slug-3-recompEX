@@ -3,6 +3,8 @@
  * BMP screenshots, input script, inputs recorded in MAME (per frame or timed), fingerprints
  * per frame and per VBlank, per-instruction traces and WAV of the generated audio.
  *
+ * PD_SPAWN_POKES=file: the RAM bytes each spawn cheat changed, as PD_POKE entries (cheats.h).
+ *
  * PD_WATCH_W=hex: logs every write to that work RAM word (frame, PC, value, byte mask) to stdout;
  * with PD_INTERPRETER=1 the PC is the instruction's (research: who writes a variable).
  *
@@ -647,6 +649,7 @@ int headless_run(const Options *o)
     if (o->script && script_load(o->script) != 0) return 2;
     if (o->inputs && inputs_load(o->inputs) != 0) return 2;
     instr_trace_init();
+    if (getenv("PD_SPAWN_POKES")) cheats_spawn_log = fopen(getenv("PD_SPAWN_POKES"), "w");
     if (getenv("PD_WATCH_W")) ng_watch_write = (uint32_t)strtoul(getenv("PD_WATCH_W"), NULL, 16) & 0xFFFFFE;
     if (getenv("PD_TRACE_READS")) {
         ng_trace_reads = fopen(getenv("PD_TRACE_READS"), "w");
