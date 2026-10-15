@@ -574,9 +574,19 @@ int window_run(const Options *o)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    /* PD_PREF: another preferences folder (tests, without touching the user's configuration). */
-    char *pref = getenv("PD_PREF") ? NULL : SDL_GetPrefPath("ProjectoDecompile", ng_game->id);
-    snprintf(pref_dir, sizeof pref_dir, "%s", pref ? pref : getenv("PD_PREF") ? getenv("PD_PREF") : "");
+    /* PD_PREF: another preferences folder (tests, without touching the user's configuration).
+       Portable mode: a "save" folder next to the executable holds the settings, the SRAM, the
+       saved games and the logo (e.g. on a USB drive), and nothing is written to the user's
+       profile. Otherwise the user's application data folder. */
+    char portable[1100] = "";
+    const char *base = SDL_GetBasePath();
+    SDL_PathInfo info;
+    if (base) snprintf(portable, sizeof portable, "%ssave", base);
+    int is_portable = !getenv("PD_PREF") && portable[0] && SDL_GetPathInfo(portable, &info) &&
+                      info.type == SDL_PATHTYPE_DIRECTORY;
+    char *pref = getenv("PD_PREF") || is_portable ? NULL : SDL_GetPrefPath("ProjectoDecompile", ng_game->id);
+    if (is_portable) snprintf(pref_dir, sizeof pref_dir, "%s/", portable);
+    else snprintf(pref_dir, sizeof pref_dir, "%s", pref ? pref : getenv("PD_PREF") ? getenv("PD_PREF") : "");
     SDL_free(pref);
     snprintf(cfg_path, sizeof cfg_path, "%s%s.ini", pref_dir, ng_game->id);
     config_defaults(&cfg);
