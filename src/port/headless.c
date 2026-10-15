@@ -2,6 +2,11 @@
  *
  * BMP screenshots, input script, inputs recorded in MAME (per frame or timed), fingerprints
  * per frame and per VBlank, per-instruction traces and WAV of the generated audio.
+ *
+ * PD_POKE="frame,address,value[;...]" (hex address and value): writes a work RAM byte when that
+ * frame ends, as tools/mame/scripted_run.lua does in MAME's frame notifier. Used for Metal Slug 3's
+ * mission runs: the start mission (0x10ED7A) written during the soldier select, the path of the
+ * game's own memory card continue (docs/PHASE4_PROFILE.md).
  */
 #include <SDL3/SDL.h>
 
@@ -204,6 +209,31 @@ static int inputs_load(const char *path)
     ng.raw_coins = 0x1F;
     ng.raw_test = 0x80;
     return 0;
+}
+
+/* ------------------------------------------------------------------ RAM writes (PD_POKE) */
+typedef struct { unsigned long long frame; uint32_t addr; uint8_t value; } Poke;
+static Poke pokes[16];
+static int n_pokes = -1;
+
+static void pokes_apply(void)
+{
+    if (n_pokes < 0) {
+        n_pokes = 0;
+        const char *e = getenv("PD_POKE");
+        for (const char *q = e; q && *q && n_pokes < 16;) {
+            unsigned long long f;
+            unsigned a, v;
+            int used;
+            if (sscanf(q, "%llu,%x,%x%n", &f, &a, &v, &used) != 3) break;
+            pokes[n_pokes++] = (Poke){f, a, (uint8_t)v};
+            q += used;
+            if (*q == ';') q++;
+        }
+    }
+    for (int i = 0; i < n_pokes; i++)
+        if (pokes[i].frame + 1 == ng.frames && pokes[i].addr >= 0x100000 && pokes[i].addr < 0x110000)
+            ng.ram[pokes[i].addr & 0xFFFF] = pokes[i].value;
 }
 
 /* A frame's inputs hold until another frame changes them. */
@@ -626,6 +656,7 @@ int headless_run(const Options *o)
         cheats_test();
         cheats_input(&ng.joy[0], &ng.system[0]);
         ng_run_frame();
+        pokes_apply();
         cheats_frame();
         count_end_frame();
         dump_sprites();

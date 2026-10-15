@@ -26,6 +26,9 @@ A game recorded by hand (MAME -record from an empty NVRAM, e.g. MS3_Port/grabar_
 replayed with --replay --name NAME and no --script: the missing <name>_script.txt (no scripted
 inputs), _date.txt and _frames.txt (MAME's playback length) are written from the recording.
 
+PD_POKE (RAM writes at given frames, tools/mame/scripted_run.lua) is kept in <out>/<name>_poke.txt
+and applied again on --replay; the port's tests read the same file.
+
 --replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
 pass through (PD_DUMP_V, PD_DUMP_VRAM, PD_EXTRA_SCRIPT...). The MAME set comes from
 <workspace>/roms/mame (tools/extract_roms.py rebuilds it from the user's copy). Metal Slug X's
@@ -108,8 +111,13 @@ def main() -> int:
     base = a.out / name
     script = Path(f"{base}_script.txt")
     out = Path(f"{base}_replay" if a.replay else str(base))
+    poke = Path(f"{base}_poke.txt")
     if not a.replay:
         script.write_text(build_script(a.game, a.script, a.frames), encoding="utf-8")
+        if os.environ.get("PD_POKE"):
+            poke.write_text(os.environ["PD_POKE"], encoding="utf-8")
+        else:
+            poke.unlink(missing_ok=True)
     elif not script.exists():                       # a game recorded by hand
         script.write_text("# recorded by hand: no scripted inputs\n", encoding="utf-8")
 
@@ -121,7 +129,10 @@ def main() -> int:
     if not (tools / "mame").is_dir():
         tools = ROOT.parent / "tools"
     mame = tools / "mame" / "mame.exe"
-    env = dict(os.environ, PD_RUN_SCRIPT=str(script),
+    env = dict(os.environ)
+    if a.replay and poke.exists():
+        env["PD_POKE"] = poke.read_text(encoding="utf-8").strip()
+    env.update(PD_RUN_SCRIPT=str(script),
                PD_FINGERPRINTS_SCRIPT=str(REPO / "tools" / "mame" / "fingerprints.lua"),
                PD_INPUTS_SCRIPT=str(REPO / "tools" / "mame" / "inputs.lua"),
                PD_FINGERPRINTS=f"{out}_fingerprints.txt", PD_INPUTS=f"{out}_inputs.txt", PD_PIXELS="1")

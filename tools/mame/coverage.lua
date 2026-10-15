@@ -74,9 +74,19 @@ for _, port in pairs(manager.machine.ioport.ports) do
 end
 local function set(name, v) if fields[name] then fields[name]:set_value(v) end end
 
+-- PD_POKE="frame,address,value[;...]" (hex address and value): writes a work RAM byte in the frame
+-- notifier of that frame, as tools/mame/scripted_run.lua does (to replay its runs).
+local pokes = {}
+for f, a, v in string.gmatch(os.getenv("PD_POKE") or "", "(%d+),(%x+),(%x+)") do
+    table.insert(pokes, { frame = tonumber(f), addr = tonumber(a, 16), value = tonumber(v, 16) })
+end
+
 frame_sub = emu.add_machine_frame_notifier(function()
     local f = screen:frame_number()
     if f % per_file == 0 then new_trace() end
+    for _, p in ipairs(pokes) do
+        if p.frame == f then mem:write_u8(p.addr, p.value) end
+    end
     if not play or f < 600 then return end
     local c = f % 900                                  -- every 15 s: coin + START (continue)
     set("Coin 1", (c >= 0 and c < 6) and 1 or 0)

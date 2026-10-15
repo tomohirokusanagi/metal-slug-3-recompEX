@@ -148,41 +148,54 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                          PASS_REGULAR_EXPRESSION "PC release files \\(DotEmu\\), GOG program, BIOS us\n"
                          LABELS mslug3)
 
-    # Phase 2: scripted runs against MAME (tools/mame_run.py writes the references to
-    # PD_ANALYSIS/phase2, outside the repo). attract: power-on with empty NVRAM (the first boot
-    # ends with a watchdog reset), BIOS and the attract demo. start: a credit, START, soldier
-    # select and Mission 1 with a simple bot until game over.
-    foreach(run attract start)
-        set(base ${PD_ANALYSIS}/phase2/${run})
+    # Scripted runs against MAME (tools/mame_run.py writes the references outside the repo):
+    #   phase2/attract: power-on with empty NVRAM (the first boot ends with a watchdog reset), BIOS
+    #     and the attract demo;
+    #   phase2/start: a credit, START, soldier select and Mission 1 with a simple bot until game over;
+    #   phase4/missions/mission2-5 (Phase 4): the same, starting at another mission (<run>_poke.txt:
+    #     PD_POKE writes the start mission during the soldier select, as the game's memory card
+    #     continue does).
+    # Each run: RAM, palette and image (verify_mission.py) and, with mame_run.py --wav, the audio
+    # sample for sample (verify_audio.py).
+    file(GLOB mission_runs ${PD_ANALYSIS}/phase4/missions/mission*_fingerprints.txt)
+    set(runs ${PD_ANALYSIS}/phase2/attract ${PD_ANALYSIS}/phase2/start)
+    foreach(fp ${mission_runs})
+        string(REGEX REPLACE "_fingerprints\\.txt$" "" base "${fp}")
+        list(APPEND runs ${base})
+    endforeach()
+    foreach(base ${runs})
+        get_filename_component(run "${base}" NAME)
         if(EXISTS "${base}_fingerprints.txt" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
             file(READ "${base}_date.txt" date)
             file(READ "${base}_frames.txt" frames)
             string(STRIP "${date}" date)
             string(STRIP "${frames}" frames)
+            set(known)                                      # see mslug3_play_<NAME>_vs_mame
+            if(EXISTS "${base}_known_vblank.txt")
+                set(known --known-differences ${base}_known_vblank.txt)
+            endif()
+            set(env)
+            if(EXISTS "${base}_poke.txt")
+                file(READ "${base}_poke.txt" poke)
+                string(STRIP "${poke}" poke)
+                set(env "PD_POKE=${poke}")
+            endif()
             add_test(NAME mslug3_${run}_vs_mame
                      COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
                              --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
                              --inputs ${base}_inputs.txt --reference ${base}_fingerprints.txt
-                             --frames ${frames} --date ${date}
+                             --frames ${frames} --date ${date} ${known}
                              --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_fingerprints_port.txt)
-            set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3)
-        endif()
-    endforeach()
-    # The same runs' audio, sample for sample against MAME's -wavwrite (mame_run.py --wav).
-    foreach(run attract start)
-        set(base ${PD_ANALYSIS}/phase2/${run})
-        if(EXISTS "${base}_mame.wav" AND EXISTS "${base}_date.txt" AND EXISTS "${base}_frames.txt")
-            file(READ "${base}_date.txt" date)
-            file(READ "${base}_frames.txt" frames)
-            string(STRIP "${date}" date)
-            string(STRIP "${frames}" frames)
-            add_test(NAME mslug3_${run}_audio_vs_mame
-                     COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
-                             --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
-                             --inputs ${base}_inputs.txt --reference ${base}_mame.wav
-                             --frames ${frames} --date ${date}
-                             --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_port.wav)
-            set_tests_properties(mslug3_${run}_audio_vs_mame PROPERTIES LABELS mslug3)
+            set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3 ENVIRONMENT "${env}")
+            if(EXISTS "${base}_mame.wav")
+                add_test(NAME mslug3_${run}_audio_vs_mame
+                         COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                                 --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                                 --inputs ${base}_inputs.txt --reference ${base}_mame.wav
+                                 --frames ${frames} --date ${date}
+                                 --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_port.wav)
+                set_tests_properties(mslug3_${run}_audio_vs_mame PROPERTIES LABELS mslug3 ENVIRONMENT "${env}")
+            endif()
         endif()
     endforeach()
     # Phase 3: games recorded by hand in MAME (MS3_Port/grabar_partida.bat, empty NVRAM), replayed

@@ -50,6 +50,13 @@ for _, port in pairs(manager.machine.ioport.ports) do
 end
 local select_held = false
 
+-- PD_POKE="frame,address,value[;...]" (hex address and value): writes a work RAM byte in the frame
+-- notifier of that frame (its end), as the port's PD_POKE does (src/port/headless.c).
+local pokes = {}
+for f, a, v in string.gmatch(os.getenv("PD_POKE") or "", "(%d+),(%x+),(%x+)") do
+    table.insert(pokes, { frame = tonumber(f), addr = tonumber(a, 16), value = tonumber(v, 16) })
+end
+
 script_frame_sub = emu.add_machine_frame_notifier(function()
     local f = scr:frame_number()
     local on = {}
@@ -60,6 +67,9 @@ script_frame_sub = emu.add_machine_frame_notifier(function()
         if fields[name] then fields[name]:set_value(on[token] and 1 or 0) end
     end
     select_held = on.select1 == true
+    for _, p in ipairs(pokes) do
+        if p.frame == f then mem:write_u8(p.addr, p.value) end
+    end
 end)
 
 script_select_tap = mem:install_read_tap(0x380000, 0x380001, "pd_select", function(offset, data, mask)
