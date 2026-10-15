@@ -41,7 +41,7 @@ void cheats_frame(void);
 int cheats_spawn_vehicle(int vehicle);
 int cheats_spawn_type(int type);         /* any stage object type (type*4), for research */             /* queued until the game waits for the VBlank */                 /* after every emulated frame (keeps the fat form) */
 
-#define CHEATS_WEAPONS 16
+int cheats_weapons(void);                            /* game_profile.weapons */
 const char *cheats_weapon_name(int weapon);          /* English; NULL if unused */
 extern const char *const CHEATS_SOLDIER_NAME[4];
 

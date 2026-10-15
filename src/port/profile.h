@@ -81,6 +81,23 @@ typedef struct {
     uint32_t start_mission;
     uint32_t missions;
     ProfileDips dips;
+    /* Player table layout: a field is at player_table + offset + player * stride. Metal Slug X
+       interleaves both players (stride 1 for bytes, 2 for words); Metal Slug 3 has a block per
+       player. */
+    uint32_t table_stride_byte, table_stride_word;
+    uint32_t table_shots, table_subtype, table_weapon, table_bombs, table_ammo;
+    /* Weapons: count, names (English) and the ROM tables the game's pickup routine reads, with
+       their strides (rom_weapon_flag = 0: the pickup clears the player object's flag). */
+    uint32_t weapons;
+    const char *const *weapon_names;
+    uint32_t rom_weapon_subtype_stride, rom_weapon_ammo_stride;
+    /* Soldier: 1 if player*_soldier holds only the internal character (Marco 0, Tarma 1, Eri 2,
+       Fio 3), used from the next life; 0 (Metal Slug X): the soldier select index, with the
+       internal character in the byte before it and in the player object. */
+    int soldier_internal;
+    /* In game without game_state: BIOS player status (0x10FDB6 + player) = 1 and the player
+       object's pointer at object_table_ptr pointing to its table. */
+    uint32_t object_table_ptr;
 } GameProfile;
 
 extern const GameProfile game_profile;

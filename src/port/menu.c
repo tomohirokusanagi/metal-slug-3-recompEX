@@ -287,7 +287,7 @@ static int available(int op)
     switch (op) {
     case OP_START_MISSION: return g->missions > 1;
     case OP_CHEAT_PLAYER: case OP_MAX_BOMBS: case OP_LIVES: case OP_SOLDIER: return g->player_table != 0;
-    case OP_GIVE_WEAPON: return g->rom_weapon_subtype != 0;
+    case OP_GIVE_WEAPON: return g->weapons > 0;
     case OP_VEHICLE: return g->n_vehicles > 0;
     case OP_FORM: return g->object_form != 0;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
@@ -370,7 +370,7 @@ static void do_action(int op, int d)
     case OP_START_MISSION: cheats_start_mission = cycle(cheats_start_mission, d ? d : 1, (int)game_profile.missions); break;
     case OP_CHEAT_PLAYER: cheat_player = !cheat_player; break;
     case OP_GIVE_WEAPON:
-        if (d) cheat_weapon = cycle(cheat_weapon, d, CHEATS_WEAPONS);
+        if (d) cheat_weapon = cycle(cheat_weapon, d, cheats_weapons());
         else if (cheats_give_weapon(cheat_player, cheat_weapon)) close_menu();
         else fe_notify(T("Only during a mission"));
         break;

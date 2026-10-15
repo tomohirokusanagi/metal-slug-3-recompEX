@@ -30,6 +30,16 @@ static const CheatVehicle VEHICLES[] = {
     {0x314, "Mounted gun"}, {0x318, "Walker (unknown)"},
 };
 
+/* Identified by their shots and by the announcer voice each one plays (table 0xC08F8); 7-11 share
+   the voice of 2-6 with bigger shots; 1 has no voice and is not picked up in the game as far as we
+   know. */
+static const char *const WEAPONS[] = {
+    "Pistol", "Big blast (unused?)", "Shotgun", "Rocket Launcher", "Flame Shot",
+    "Heavy Machine Gun", "Laser Shot", "Big Shotgun", "Big Rocket Launcher", "Big Flame Shot",
+    "Big Heavy Machine Gun", "Big Laser Shot", "Enemy Chaser", "Iron Lizard", "Drop Shot",
+    "Super Grenade",
+};
+
 extern const Sound MSLUGX_SOUNDS[];       /* sounds.c (generated) */
 extern const int MSLUGX_SOUND_COUNT;
 
@@ -103,6 +113,18 @@ const GameProfile game_profile = {
     .rom_weapon_subtype = 0xC08A8u,  /* bytes */
     .rom_weapon_ammo = 0xC08B8u,     /* words: ammo on pickup */
     .rom_weapon_flag = 0xC0918u,     /* bytes: player object +0x94 */
+    .rom_weapon_subtype_stride = 1,
+    .rom_weapon_ammo_stride = 2,
+    .weapons = sizeof WEAPONS / sizeof WEAPONS[0],
+    .weapon_names = WEAPONS,
+    /* Player table 0x10C718: both players interleaved. */
+    .table_stride_byte = 1,
+    .table_stride_word = 2,
+    .table_shots = 2,
+    .table_subtype = 4,
+    .table_weapon = 6,
+    .table_bombs = 8,
+    .table_ammo = 0xC,
     .blood_word = 0x10FD8Eu,
     .blood_mask = 0x00FFu,
 

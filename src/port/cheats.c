@@ -28,32 +28,45 @@ void cheats_apply(void)
                                                          game_profile.fat_stage, game_profile.fat_check_first, game_profile.fat_check_last};
 }
 
+static uint32_t object_of(int p) { return p ? game_profile.player2_object : game_profile.player1_object; }
+
+/* Player table fields (profile.h: table layout). */
+static uint32_t field8(int p, uint32_t offset) { return game_profile.player_table + offset + (uint32_t)p * game_profile.table_stride_byte; }
+static uint32_t field16(int p, uint32_t offset) { return game_profile.player_table + offset + (uint32_t)p * game_profile.table_stride_word; }
+
+static uint32_t ram32(uint32_t a) { return (uint32_t)ram8(a)[0] << 24 | ram8(a)[1] << 16 | ram8(a + 2)[0] << 8 | ram8(a + 2)[1]; }
+
 int cheats_in_game(int player)
 {
-    (void)player;
-    return profile_supported() && *ram8(game_profile.game_state) == game_profile.game_state_playing;
+    if (!profile_supported()) return 0;
+    if (game_profile.game_state) return *ram8(game_profile.game_state) == game_profile.game_state_playing;
+    int p = player & 1;
+    return *ram8(0x10FDB6 + p) == 1 && ram32(object_of(p) + game_profile.object_table_ptr) == field8(p, 0);
 }
 
-/* Same effect as the game's own pickup routine (0xC0928) minus the announcer: weapon, its
- * sub-type, initial ammo and the player object's flags, all from the game's tables in the ROM. */
+int cheats_weapons(void) { return (int)game_profile.weapons; }
+
+/* Same effect as the game's own pickup routine (Metal Slug X 0xC0928, Metal Slug 3 0x21DC8) minus
+ * the announcer: weapon, its sub-type, initial ammo and the player object's flags, all from the
+ * game's tables in the ROM. */
 int cheats_give_weapon(int player, int weapon)
 {
-    if (!cheats_in_game(player) || weapon < 0 || weapon >= CHEATS_WEAPONS) return 0;
+    if (!cheats_in_game(player) || weapon < 0 || weapon >= cheats_weapons()) return 0;
     int p = player & 1;
-    uint32_t t = game_profile.player_table, obj = p ? game_profile.player2_object : game_profile.player1_object;
-    *ram8(t + 6 + p) = (uint8_t)weapon;
-    *ram8(t + 4 + p) = rom8(game_profile.rom_weapon_subtype + weapon);
-    *ram8(t + 2 + p) = 0;
-    ram16(t + 0xC + 2 * p, rom16(game_profile.rom_weapon_ammo + 2 * weapon));
-    *ram8(obj + 0x94) = rom8(game_profile.rom_weapon_flag + weapon);
-    *ram8(obj + 0x95) = 0;
+    uint32_t obj = object_of(p);
+    *ram8(field8(p, game_profile.table_weapon)) = (uint8_t)weapon;
+    *ram8(field8(p, game_profile.table_subtype)) = rom8(game_profile.rom_weapon_subtype + weapon * game_profile.rom_weapon_subtype_stride);
+    *ram8(field8(p, game_profile.table_shots)) = 0;
+    ram16(field16(p, game_profile.table_ammo), rom16(game_profile.rom_weapon_ammo + weapon * game_profile.rom_weapon_ammo_stride));
+    *ram8(obj + 0x94) = game_profile.rom_weapon_flag ? rom8(game_profile.rom_weapon_flag + weapon) : 0;
+    if (game_profile.rom_weapon_flag) *ram8(obj + 0x95) = 0;
     return 1;
 }
 
 int cheats_set_bombs(int player, int n)
 {
     if (!cheats_in_game(player)) return 0;
-    *ram8(game_profile.player_table + 8 + (player & 1)) = (uint8_t)(n < 0 ? 0 : n > 99 ? 99 : n);
+    *ram8(field8(player & 1, game_profile.table_bombs)) = (uint8_t)(n < 0 ? 0 : n > 99 ? 99 : n);
     return 1;
 }
 
@@ -64,19 +77,25 @@ int cheats_set_lives(int player, int n)
     return 1;
 }
 
+/* The soldier select index (Marco, Eri, Tarma, Fio) and the internal character number
+   (Marco 0, Tarma 1, Eri 2, Fio 3); the table is its own inverse. */
+static const uint8_t INTERNAL[4] = {0, 2, 1, 3};
+
 int cheats_soldier(int player)
 {
-    return *ram8((player & 1) ? game_profile.player2_soldier : game_profile.player1_soldier) & 3;
+    int v = *ram8((player & 1) ? game_profile.player2_soldier : game_profile.player1_soldier) & 3;
+    return game_profile.soldier_internal ? INTERNAL[v] : v;
 }
 
 int cheats_set_soldier(int player, int soldier)
 {
     if (!cheats_in_game(player)) return 0;
-    /* The soldier select index (Marco, Eri, Tarma, Fio) and the internal character number
-       (Marco 0, Tarma 1, Eri 2, Fio 3) in the status object and in the player object. */
-    static const uint8_t INTERNAL[4] = {0, 2, 1, 3};
     int p = player & 1, s = soldier & 3;
     uint32_t status = p ? game_profile.player2_soldier : game_profile.player1_soldier;
+    if (game_profile.soldier_internal) {           /* the status object's character: next life */
+        *ram8(status) = INTERNAL[s];
+        return 1;
+    }
     *ram8(status) = (uint8_t)s;
     *ram8(status - 1) = INTERNAL[s];
     *ram8((p ? game_profile.player2_object : game_profile.player1_object) + game_profile.object_character) = INTERNAL[s];
@@ -94,7 +113,7 @@ int cheats_form(int player)
 /* Normal form is 0 with the pistol and 1 with any other weapon (pickup table flag). */
 static int normal_form(int p)
 {
-    return rom8(game_profile.rom_weapon_flag + (*ram8(game_profile.player_table + 6 + p) & 15));
+    return rom8(game_profile.rom_weapon_flag + (*ram8(field8(p, game_profile.table_weapon)) & 15));
 }
 
 int cheats_set_form(int player, int form)
@@ -103,7 +122,7 @@ int cheats_set_form(int player, int form)
     int p = player & 1;
     uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
     keep_fat[p] = form == FORM_FAT;
-    ram16(game_profile.player_table + 0x10 + 2 * p, keep_fat[p] ? game_profile.fat_food : 0);
+    ram16(field16(p, 0x10), keep_fat[p] ? game_profile.fat_food : 0);
     *ram8(obj + game_profile.object_form + 1) = (uint8_t)(form == FORM_NORMAL ? normal_form(p) : form);
     cheats_apply();
     return 1;
@@ -167,22 +186,13 @@ void cheats_frame(void)
         uint32_t obj = p ? game_profile.player2_object : game_profile.player1_object;
         int form = *ram8(obj + game_profile.object_form), pending = *ram8(obj + game_profile.object_form + 1);
         if (!cheats_in_game(p) || (form != FORM_FAT && pending != FORM_FAT)) { keep_fat[p] = 0; cheats_apply(); continue; }
-        ram16(game_profile.player_table + 0x10 + 2 * p, game_profile.fat_food);
+        ram16(field16(p, 0x10), game_profile.fat_food);
     }
 }
 
 const char *cheats_weapon_name(int weapon)
 {
-    static const char *const NAME[CHEATS_WEAPONS] = {
-        /* Identified by their shots and by the announcer voice each one plays (table 0xC08F8);
-           7-11 share the voice of 2-6 with bigger shots; 1 has no voice and is not picked up in
-           the game as far as we know. */
-        "Pistol", "Big blast (unused?)", "Shotgun", "Rocket Launcher", "Flame Shot",
-        "Heavy Machine Gun", "Laser Shot", "Big Shotgun", "Big Rocket Launcher", "Big Flame Shot",
-        "Big Heavy Machine Gun", "Big Laser Shot", "Enemy Chaser", "Iron Lizard", "Drop Shot",
-        "Super Grenade",
-    };
-    return weapon >= 0 && weapon < CHEATS_WEAPONS ? NAME[weapon] : NULL;
+    return weapon >= 0 && weapon < cheats_weapons() ? game_profile.weapon_names[weapon] : NULL;
 }
 
 /* ------------------------------------------------------------------ developer menu */
