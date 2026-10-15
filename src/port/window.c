@@ -25,6 +25,11 @@
  * then fits to the final size with linear interpolation: even pixels without blurry edges.
  */
 #include <SDL3/SDL.h>
+#ifdef _WIN32
+#define COBJMACROS
+#include <d3d11.h>
+#include <dxgi.h>
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -62,6 +67,9 @@ static Uint64 notice_until;
 static int quit;
 static int step;                             /* F6 in debug mode: one frame */
 static unsigned auto_phase[2];
+/* Presses seen as events since the last frame: a key pressed and released between two frames
+   still counts for one frame (the keyboard and gamepad states are only read once per frame). */
+static uint8_t latched[2][ACT_COUNT];
 static int play_frame = -1;                  /* "Play": frames since requested (-1 = no) */
 
 void fe_notify(const char *fmt, ...)
@@ -141,6 +149,8 @@ static void read_inputs(void)
             if (cfg.key[j][a] != SDL_SCANCODE_UNKNOWN && k[cfg.key[j][a]]) pressed[a] = 1;
             if (pads[j] && cfg.button[j][a] != SDL_GAMEPAD_BUTTON_INVALID &&
                 SDL_GetGamepadButton(pads[j], cfg.button[j][a])) pressed[a] = 1;
+            if (latched[j][a]) pressed[a] = 1;
+            latched[j][a] = 0;
         }
         if (pads[j]) {                         /* the left stick always moves */
             int ax = SDL_GetGamepadAxis(pads[j], SDL_GAMEPAD_AXIS_LEFTX);
@@ -345,9 +355,42 @@ static int nav_button(SDL_GamepadButton b)
     }
 }
 
+static void latch_key(SDL_Scancode sc)
+{
+    for (int j = 0; j < 2; j++)
+        for (int a = 0; a < ACT_COUNT; a++)
+            if (cfg.key[j][a] == sc) latched[j][a] = 1;
+}
+
+static void latch_button(const SDL_GamepadButtonEvent *e)
+{
+    for (int j = 0; j < 2; j++)
+        if (pads[j] && SDL_GetGamepadID(pads[j]) == e->which)
+            for (int a = 0; a < ACT_COUNT; a++)
+                if (cfg.button[j][a] == (SDL_GamepadButton)e->button) latched[j][a] = 1;
+}
+
+/* With V-sync, the Direct3D 11 driver lets up to 3 frames queue before showing them (DXGI's
+   default), about 50 ms between a press and its image: at most 1 frame is allowed instead. */
+static void reduce_frame_latency(SDL_Renderer *r)
+{
+    const char *name = SDL_GetRendererName(r);
+    if (ng_trace) fprintf(ng_trace, "renderer: %s\n", name ? name : "?");
+#ifdef _WIN32
+    if (!name || strcmp(name, "direct3d11")) return;
+    ID3D11Device *dev = SDL_GetPointerProperty(SDL_GetRendererProperties(r), SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, NULL);
+    IDXGIDevice1 *dxgi = NULL;
+    if (dev && SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice1, (void **)&dxgi))) {
+        IDXGIDevice1_SetMaximumFrameLatency(dxgi, 1);
+        IDXGIDevice1_Release(dxgi);
+    }
+#endif
+}
+
 static void on_key(const SDL_KeyboardEvent *e, int *paused, int *screenshots)
 {
     SDL_Scancode sc = e->scancode;
+    if (!e->repeat && !menu_capturing() && !sounds_editing()) latch_key(sc);
     if (menu_capturing()) {
         if (!e->repeat) menu_capture_key(sc);
         return;
@@ -556,6 +599,7 @@ int window_run(const Options *o)
         return 1;
     }
     SDL_SetWindowMinimumSize(window, NG_WIDTH, NG_HEIGHT);
+    reduce_frame_latency(render);
     tex = SDL_CreateTexture(render, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, NG_WIDTH, NG_HEIGHT);
     fe_apply_video();
     font_create(render);
@@ -655,7 +699,7 @@ int window_run(const Options *o)
             case SDL_EVENT_QUIT: quit = 1; break;
             case SDL_EVENT_KEY_DOWN: on_key(&e.key, &paused, &screenshots); break;
             case SDL_EVENT_TEXT_INPUT: sounds_text(e.text.text); break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN: on_button(&e.gbutton); break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN: latch_button(&e.gbutton); on_button(&e.gbutton); break;
             case SDL_EVENT_GAMEPAD_ADDED: pad_added(e.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: pad_removed(e.gdevice.which); break;
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: cfg.fullscreen = 1; hz = monitor_rate(); break;
