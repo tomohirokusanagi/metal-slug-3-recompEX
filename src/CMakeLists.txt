@@ -154,10 +154,12 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
     #   phase2/start: a credit, START, soldier select and Mission 1 with a simple bot until game over;
     #   phase4/missions/mission2-5 (Phase 4): the same, starting at another mission (<run>_poke.txt:
     #     PD_POKE writes the start mission during the soldier select, as the game's memory card
-    #     continue does).
+    #     continue does);
+    #   phase4/debug/* (Phase 4): the same with the developer mode and debug dips (<run>_env.txt).
     # Each run: RAM, palette and image (verify_mission.py) and, with mame_run.py --wav, the audio
     # sample for sample (verify_audio.py).
-    file(GLOB mission_runs ${PD_ANALYSIS}/phase4/missions/mission*_fingerprints.txt)
+    file(GLOB mission_runs ${PD_ANALYSIS}/phase4/missions/mission*_fingerprints.txt
+                           ${PD_ANALYSIS}/phase4/debug/*_fingerprints.txt)
     set(runs ${PD_ANALYSIS}/phase2/attract ${PD_ANALYSIS}/phase2/start)
     foreach(fp ${mission_runs})
         string(REGEX REPLACE "_fingerprints\\.txt$" "" base "${fp}")
@@ -179,6 +181,10 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                 file(READ "${base}_poke.txt" poke)
                 string(STRIP "${poke}" poke)
                 set(env "PD_POKE=${poke}")
+            endif()
+            if(EXISTS "${base}_env.txt")                  # PD_DEVMODE, PD_DIPS... (mame_run.py)
+                file(STRINGS "${base}_env.txt" run_env)
+                list(APPEND env ${run_env})
             endif()
             add_test(NAME mslug3_${run}_vs_mame
                      COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py

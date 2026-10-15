@@ -171,6 +171,7 @@ extern NgMachine ng;
 extern FILE *ng_trace;                 /* optional diagnostic trace (NULL = off) */
 extern FILE *ng_trace_io;              /* I/O writes between two cycles (comparison with MAME) */
 extern int64_t ng_trace_from, ng_trace_to;
+extern uint32_t ng_watch_write;          /* work RAM word whose writes are logged to stdout (0 = off) */
 extern FILE *ng_trace_reads;          /* input port reads (diagnostics) */
 /* Optional hook: called when the 68000 acknowledges the VBlank (3C000C, bit 2). */
 extern void (*ng_on_vblank_ack)(void);

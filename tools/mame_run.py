@@ -26,8 +26,9 @@ A game recorded by hand (MAME -record from an empty NVRAM, e.g. MS3_Port/grabar_
 replayed with --replay --name NAME and no --script: the missing <name>_script.txt (no scripted
 inputs), _date.txt and _frames.txt (MAME's playback length) are written from the recording.
 
-PD_POKE (RAM writes at given frames, tools/mame/scripted_run.lua) is kept in <out>/<name>_poke.txt
-and applied again on --replay; the port's tests read the same file.
+PD_POKE (RAM writes at given frames, tools/mame/scripted_run.lua) is kept in <out>/<name>_poke.txt,
+and PD_DEVMODE, PD_DEVMODE_COPY and PD_DIPS (developer mode and debug dips) in <name>_env.txt
+(KEY=VALUE lines); both are applied again on --replay, and the port's tests read the same files.
 
 --replay plays the recording back into <name>_replay_*.txt; PD_* variables of the Lua scripts
 pass through (PD_DUMP_V, PD_DUMP_VRAM, PD_EXTRA_SCRIPT...). The MAME set comes from
@@ -48,6 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPO = Path(__file__).resolve().parents[1]
 FPS = 59.1856
+RUN_ENV = ("PD_DEVMODE", "PD_DEVMODE_COPY", "PD_DIPS")   # kept per run in <name>_env.txt
 
 # Frames (screen:frame_number()) of the menu steps; checked with screenshots in MAME.
 START = {
@@ -112,12 +114,18 @@ def main() -> int:
     script = Path(f"{base}_script.txt")
     out = Path(f"{base}_replay" if a.replay else str(base))
     poke = Path(f"{base}_poke.txt")
+    run_env = Path(f"{base}_env.txt")
     if not a.replay:
         script.write_text(build_script(a.game, a.script, a.frames), encoding="utf-8")
         if os.environ.get("PD_POKE"):
             poke.write_text(os.environ["PD_POKE"], encoding="utf-8")
         else:
             poke.unlink(missing_ok=True)
+        kept = [f"{k}={os.environ[k]}" for k in RUN_ENV if os.environ.get(k)]
+        if kept:
+            run_env.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        else:
+            run_env.unlink(missing_ok=True)
     elif not script.exists():                       # a game recorded by hand
         script.write_text("# recorded by hand: no scripted inputs\n", encoding="utf-8")
 
@@ -132,6 +140,8 @@ def main() -> int:
     env = dict(os.environ)
     if a.replay and poke.exists():
         env["PD_POKE"] = poke.read_text(encoding="utf-8").strip()
+    if a.replay and run_env.exists():
+        env.update(line.split("=", 1) for line in run_env.read_text(encoding="utf-8").split())
     env.update(PD_RUN_SCRIPT=str(script),
                PD_FINGERPRINTS_SCRIPT=str(REPO / "tools" / "mame" / "fingerprints.lua"),
                PD_INPUTS_SCRIPT=str(REPO / "tools" / "mame" / "inputs.lua"),

@@ -19,6 +19,13 @@ typedef struct {
     const char *name;
 } Sound;
 
+/* Debug dips (bits of the word at dips_word) behind the frontend's switches; 0 = the game has
+   none. The names are the developers' own "SET DEBUG DIP" menu, in the game's program. */
+typedef struct {
+    uint16_t invincible, infinite_bombs, infinite_ammo, d_kills_all;
+    uint16_t boxes, info, ground, cpu_meter, pa_point, pause_anytime;
+} ProfileDips;
+
 typedef struct {
     const char *title;                  /* start menu title, uppercase */
     const char *subtitle;
@@ -73,6 +80,7 @@ typedef struct {
        later. missions = 0: not supported. */
     uint32_t start_mission;
     uint32_t missions;
+    ProfileDips dips;
 } GameProfile;
 
 extern const GameProfile game_profile;

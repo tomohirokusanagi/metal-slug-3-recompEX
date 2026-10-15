@@ -257,9 +257,13 @@ static void order_video_write(void)
     if (ng_next_limit() <= te - 4) ng_catch_up(te - 4);
 }
 
+uint32_t ng_watch_write;
+
 static void write_bus(uint32_t a, uint16_t v, uint16_t mask)
 {
     a &= 0xFFFFFE;
+    if (a == ng_watch_write)
+        printf("W f=%llu pc=%06X a=%06X v=%04X mask=%04X\n", (unsigned long long)ng.frames, ng_cpu.pc, a, v, mask);
     if ((a >= 0x3A0000 && a < 0x3E0000) || (a >= 0x400000 && a < 0x800000)) order_video_write();
     switch (a >> 20) {
     case 0x1:

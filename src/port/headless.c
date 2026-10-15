@@ -3,6 +3,9 @@
  * BMP screenshots, input script, inputs recorded in MAME (per frame or timed), fingerprints
  * per frame and per VBlank, per-instruction traces and WAV of the generated audio.
  *
+ * PD_WATCH_W=hex: logs every write to that work RAM word (frame, PC, value, byte mask) to stdout;
+ * with PD_INTERPRETER=1 the PC is the instruction's (research: who writes a variable).
+ *
  * PD_POKE="frame,address,value[;...]" (hex address and value): writes a work RAM byte when that
  * frame ends, as tools/mame/scripted_run.lua does in MAME's frame notifier. Used for Metal Slug 3's
  * mission runs: the start mission (0x10ED7A) written during the soldier select, the path of the
@@ -644,6 +647,7 @@ int headless_run(const Options *o)
     if (o->script && script_load(o->script) != 0) return 2;
     if (o->inputs && inputs_load(o->inputs) != 0) return 2;
     instr_trace_init();
+    if (getenv("PD_WATCH_W")) ng_watch_write = (uint32_t)strtoul(getenv("PD_WATCH_W"), NULL, 16) & 0xFFFFFE;
     if (getenv("PD_TRACE_READS")) {
         ng_trace_reads = fopen(getenv("PD_TRACE_READS"), "w");
         if (!ng_trace_io) { ng_trace_from = 0; ng_trace_to = INT64_MAX; }

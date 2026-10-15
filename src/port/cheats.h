@@ -16,23 +16,7 @@
 
 #include "profile.h"
 
-/* Debug dips (word at 0x10F000, read by the game). Bit = the switch in "SET DEBUG DIP". */
-enum {
-    DIP_INVINCIBLE = 0x8000,
-    DIP_INFO = 0x0100,                   /* VIEW INFOMATION: progress, scroll, enemies */
-    DIP_PAUSE_ANYTIME = 0x0200,
-    DIP_GROUND_A = 0x0800,               /* VIEW GEO SCROLL A / B: ground lines */
-    DIP_GROUND_B = 0x1000,
-    DIP_ATTACK_BOXES = 0x2000,           /* VIEW ATTACK RECT */
-    DIP_BODY_BOXES = 0x4000,             /* VIEW BODY RECT */
-    DIP_CPU_METER = 0x0400,              /* not in the menu: darkens the screen while processing */
-    DIP_INFINITE_BOMBS = 0x0004,
-    DIP_INFINITE_AMMO = 0x0008,
-    DIP_PA_POINT = 0x0002,               /* VIEW PA POINT */
-    DIP_D_KILLS_ALL = 0x0001,            /* D button: every enemy on screen dies */
-};
-
-extern uint16_t cheats_dips;             /* DIP_* forced on (session only) */
+extern uint16_t cheats_dips;             /* debug dips forced on (game_profile.dips; session only) */
 extern int cheats_devmode;               /* developer mode (cfg.devmode) */
 extern int cheats_start_mission;         /* 0 = normal; n = new games start at mission n + 1 */
 

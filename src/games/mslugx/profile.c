@@ -114,4 +114,18 @@ const GameProfile game_profile = {
     .logo_tm = 380,
     .logo_tm_tile = 0x309CAu,
     .logo_max_frames = 3000,
+
+    /* Debug dips: bit = the switch in the developers' "SET DEBUG DIP" menu. */
+    .dips = {
+        .invincible = 0x8000,
+        .infinite_bombs = 0x0004,
+        .infinite_ammo = 0x0008,
+        .d_kills_all = 0x0001,             /* D button: every enemy on screen dies */
+        .boxes = 0x2000 | 0x4000,          /* VIEW ATTACK RECT, VIEW BODY RECT */
+        .info = 0x0100,                    /* VIEW INFOMATION: progress, scroll, enemies */
+        .ground = 0x0800 | 0x1000,         /* VIEW GEO SCROLL A / B: ground lines */
+        .cpu_meter = 0x0400,               /* not in the menu: darkens the screen while processing */
+        .pa_point = 0x0002,                /* VIEW PA POINT */
+        .pause_anytime = 0x0200,
+    },
 };

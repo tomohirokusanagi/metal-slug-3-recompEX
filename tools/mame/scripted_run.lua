@@ -6,8 +6,9 @@
 --   PD_RUN_SCRIPT        script in the port's headless format: "<from> <to> token..." per line,
 --                        frames as screen:frame_number(); tokens up down left right a b c d
 --                        start1 coin1 select1 (comments with #)
---   PD_DEVMODE=1         BIOS development mode (0x10FE80 and the game's copy 0x10C2BE read as 1
+--   PD_DEVMODE=1         BIOS development mode (0x10FE80 and the game's copy, PD_DEVMODE_COPY, read as 1
 --                        by cartridge code, PC < 0xC00000), as src/port/cheats.c does
+--   PD_DEVMODE_COPY=hex  the game's copy of the mode (default 10C2BE, Metal Slug X; Metal Slug 3: 10F002)
 --   PD_DIPS=hex          debug dips (word 0x10F000) forced on for cartridge code, as the port does
 --   PD_FINGERPRINTS_SCRIPT  path of fingerprints.lua (run afterwards; it loads inputs.lua through
 --                        PD_INPUTS_SCRIPT)
@@ -83,7 +84,8 @@ if os.getenv("PD_DEVMODE") then
     script_dev_tap = mem:install_read_tap(0x10FE80, 0x10FE81, "pd_devmode", function(offset, data, mask)
         if cart() and (mask & 0xFF00) ~= 0 then return (data & 0x00FF) | 0x0100 end
     end)
-    script_dev_copy_tap = mem:install_read_tap(0x10C2BE, 0x10C2BF, "pd_devcopy", function(offset, data, mask)
+    local copy = tonumber(os.getenv("PD_DEVMODE_COPY") or "10C2BE", 16)
+    script_dev_copy_tap = mem:install_read_tap(copy, copy + 1, "pd_devcopy", function(offset, data, mask)
         if cart() and (mask & 0xFF00) ~= 0 then return (data & 0x00FF) | 0x0100 end
     end)
 end

@@ -168,20 +168,21 @@ static const char *label_en(int op)
 
 static const char *label(int op) { return T(label_en(op)); }
 
-/* Debug dips behind each switch (cheats.h). */
+/* Debug dips behind each switch (the game profile's; 0 = the game has none). */
 static uint16_t dip_of(int op)
 {
+    const ProfileDips *d = &game_profile.dips;
     switch (op) {
-    case OP_INVINCIBLE: return DIP_INVINCIBLE;
-    case OP_INF_BOMBS: return DIP_INFINITE_BOMBS;
-    case OP_INF_AMMO: return DIP_INFINITE_AMMO;
-    case OP_D_KILLS: return DIP_D_KILLS_ALL;
-    case OP_BOXES: return DIP_ATTACK_BOXES | DIP_BODY_BOXES;
-    case OP_INFO: return DIP_INFO;
-    case OP_GROUND: return DIP_GROUND_A | DIP_GROUND_B;
-    case OP_CPU_METER: return DIP_CPU_METER;
-    case OP_PA_POINT: return DIP_PA_POINT;
-    case OP_PAUSE_ANY: return DIP_PAUSE_ANYTIME;
+    case OP_INVINCIBLE: return d->invincible;
+    case OP_INF_BOMBS: return d->infinite_bombs;
+    case OP_INF_AMMO: return d->infinite_ammo;
+    case OP_D_KILLS: return d->d_kills_all;
+    case OP_BOXES: return d->boxes;
+    case OP_INFO: return d->info;
+    case OP_GROUND: return d->ground;
+    case OP_CPU_METER: return d->cpu_meter;
+    case OP_PA_POINT: return d->pa_point;
+    case OP_PAUSE_ANY: return d->pause_anytime;
     default: return 0;
     }
 }
@@ -291,7 +292,7 @@ static int available(int op)
     case OP_FORM: return g->object_form != 0;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
-        return g->dips_word != 0;
+        return g->dips_word != 0 && dip_of(op) != 0;
     case OP_DEVMODE: case OP_DEV_MENU: return g->devmode_word != 0;
     case OP_BLOOD: return g->blood_word != 0;
     case OP_CHEATS: { int o[32]; return page_ops(&P_CHEATS, o) > 0; }
