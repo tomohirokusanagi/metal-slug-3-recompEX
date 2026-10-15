@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dispatcher.h"
 #include "neogeo.h"
 #include "profile.h"
 
@@ -69,11 +70,13 @@ int logo_prepare(SDL_Renderer *r, const char *cache)
         /* The machine goes back exactly to how it was (full state, SRAM included). */
         size_t size;
         uint8_t *state = ng_state_save(&size);
-        int audio = ng_audio_enabled;
+        int audio = ng_audio_enabled, turbo = cpu_turbo;
         void (*hook)(uint8_t) = ng_on_sound_command;
         ng_audio_enabled = 0;
         ng_on_sound_command = NULL;
+        cpu_turbo = 0;                /* at the original speed: with the turbo the title's sprites differ */
         s = generate();
+        cpu_turbo = turbo;
         ng_audio_enabled = audio;
         ng_on_sound_command = hook;
         if (state) { ng_state_load(state, size); free(state); }
