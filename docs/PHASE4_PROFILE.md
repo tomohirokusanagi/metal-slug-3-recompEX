@@ -1,0 +1,55 @@
+# Phase 4: Metal Slug 3's profile and frontend
+
+**Status: in progress.** Goal: every frontend option of the Metal Slug X port working with Metal
+Slug 3 and verified against MAME (menu, save states, cheats, developer mode and debug dips, red
+blood, title logo, sound player, original slowdown off).
+
+## 4A. Frontend
+
+- **Input latency** (reported by the user): with V-sync, Direct3D 11 let up to 3 frames queue
+  before showing them; the port now allows 1 (`IDXGIDevice1::SetMaximumFrameLatency`), about
+  33 ms less between a press and its image. The renderer in use goes to the `--trace` file
+  (`direct3d11` on the user's machine). Presses are also latched from the key and gamepad
+  events, so a press released before the next frame still counts.
+- **The game's own slowdown**, measured on the user's recording (`PD_COUNT_PC=5CE4`, the exit of
+  the wait loop): the logic runs at 30 Hz 89 % of the time, 20 Hz 9 %, 15 Hz 1 %, up to 42 % of a
+  minute slowed down. The same in MAME.
+- **Save states:** a state loaded into a reset machine reproduces RAM, image and audio, in the
+  attract mode and in the middle of the user's recording (`mslug3_savestate_roundtrip`,
+  `mslug3_savestate_game`).
+
+## 4B. Addresses (Metal Slug 3, GOG = arcade P1)
+
+`a5` is `0x108000` in the game code.
+
+| What | Address | Notes |
+|---|---|---|
+| VBlank wait loop | `0x5CDC`-`0x5CE2`, exit `0x5CE4` | `cmpi.b #2,-$2BE8(a5)` / `bcs` |
+| VBlank counter / slowdown measure | `0x105418` / `0x105419` | the measure is the video line read after the wait |
+| Debug dips | `0x10F000`-`0x10F001` | cleared at `0x283E` on boot; 14 of 16 bits have a visible effect |
+| Developer mode (BIOS) | `0x10FE80` | checked at `0x1518A` |
+| Developer mode, the game's copy | `0x10F002` (`$7002(a5)`) | copied at `0x36B7C`; used by the pause code `0x5E50`-`0x6060` (pause and frame advance) |
+| Current mission / section | `0x10040C` / `0x10040D` | the mission controller's object at `0x10039C` (`$70`/`$71`) |
+| Mission / section to start | `0x10ED7A` / `0x10ED7B` | read at `0xED116`; set by `0xED9F4` |
+
+- **Debug dips seen so far** (developer mode on, scripted game): `0x0100` shows an on-screen
+  readout (PROCESS, FREE, ZOMBIE, EC/EB, VIEW, SCROLL); `0x0080` and `0x2000` mark the enemies
+  (collision boxes); `0x0800` and `0x1000` change the game (still to be identified). To be
+  completed.
+
+### Starting at any mission
+
+There is no debug stage select (the dips and the developer mode do not touch the mission
+variables). The game itself can start at any mission: the memory card continue calls `0xED9F4`
+with the saved mission (`0x87FE`), while a normal start sets 0 (`0xECEA8`). Writing the mission
+(0-4) to `0x10ED7A` during the soldier select (frame 2400 of the scripted start, between the
+start at frame 2241 and the mission load at ~2643) starts the game there.
+
+- `PD_POKE="frame,address,value"` writes a work RAM byte when a frame ends, in the port
+  (`src/port/headless.c`) and in MAME (`tools/mame/scripted_run.lua`, `coverage.lua`);
+  `tools/mame_run.py` keeps it in `<name>_poke.txt` and applies it again on `--replay`.
+- **Runs against MAME** (`analysis\phase4\missions`, outside the repo): Missions 2 to 5 with the
+  scripted start and the bot (`mission2`-`mission5`, 9 000 frames each). Images and audio
+  identical; a few VBlanks differ only in the stack residue of the VBlank interrupt taken one
+  instruction apart (the residual known from Phase 3), listed in `<run>_known_vblank.txt`
+  after a byte-by-byte check.
