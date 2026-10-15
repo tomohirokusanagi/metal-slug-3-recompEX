@@ -98,7 +98,29 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 0. Reconnaissance | **Closed** (2026-10-12). See `docs/ROM_MAP.md`. Option A achieved: the GOG copy is exactly MAME's `mslug3` set. |
 | 1. Import the Metal Slug X runtime with a game profile | **Closed** (2026-10-13). See `docs/PHASE1_IMPORT.md`. `ctest`: 21/21 (interpreter-only 19/19). |
 | 2. Metal Slug 3 hardware in the interpreter | **Closed** (2026-10-13). See `docs/PHASE2_HARDWARE.md`. `ctest`: 24/24 (interpreter-only 22/22). |
-| 3. Analysis and recompilation | **In progress** (started 2026-10-14). See `docs/PHASE3_RECOMP.md`. Recompiled program verified on both scripted runs; waiting for the user's MAME recording (option A). `ctest`: 28/28 (interpreter-only 24/24). |
+| 3. Analysis and recompilation | **Ready to close, awaiting approval** (2026-10-14). See `docs/PHASE3_RECOMP.md`. `ctest`: 30/30 (interpreter-only 26/26). |
+
+### Phase 3: result
+
+Details in `docs/PHASE3_RECOMP.md` and `docs/PHASE3_COVERAGE.md`.
+
+- **Recompiled:** `mslug3.exe` runs P1 (fixed area and the NEO-SMA chip ROM) and the BIOS
+  translated to C, with Musashi as the fallback. **No code runs from the P2 banks** (1 438 M traced
+  instructions): the dispatcher did not change. Code in RAM (boot checksums) is interpreted.
+- **Coverage:** three MAME recordings: attract, scripted game, and `partida1` (16.8 min recorded
+  by the user with `grabar_partida.bat`: Missions 1-2 and the start of 3). Its replay runs 21 033
+  interpreted steps against 45.8 M recompiled dispatches.
+- **Against MAME:** all three runs identical in image and audio (the recording: 56 M samples);
+  RAM identical except 74 known VBlanks of the recording where MAME takes the VBlank interrupt
+  one instruction apart (residue and timing-derived words; accepted, listed per recording).
+- **Lockstep** per game (`lockstep_mslug3_reset`, `lockstep_mslug3_game`); Metal Slug X's pass.
+- **SSG fix:** MAME's SSG soft reset acts at its last stream update (noise phase after the
+  first-boot watchdog reset); `ymfm` `ssg_clock` (`PORT CHANGE`), save states version 4.
+- **Tools:** coverage and analysis on NEO-SMA (`game_desc.py`), recorded games
+  (`setup/record_game.bat`, `mame_run.py --replay --name`, `mslug3_play_<NAME>_*` tests), YM2610
+  probes (`tools/ymprobe/run_probe.py`), cycle and state probes (`entry_cycles.lua`,
+  `save_states.lua`).
+- **Speed:** scripted game 8.4 s recompiled against 20.3 s interpreted.
 
 ### Phase 2: result
 
@@ -230,8 +252,9 @@ Details in `docs/ROM_MAP.md`.
       "Unrecognized game version".
 - [ ] Metal Slug X's audio against MAME (stage 3) differs from 10.2 s on, before and after
       Phase 2: first the SSG (above), then not studied.
-- [ ] Phase 3: the user's recording of Missions 1-5 (`grabar_partida.bat`), its coverage
-      (`coverage.py --playback`), references (`mame_run.py --replay --name`) and audio.
+- [ ] More recordings for Missions 3-5 (`grabar_partida.bat partidaN`, then
+      `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
+      their code runs interpreted until then (correct, not native).
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [ ] Sound menu: confirm Metal Slug 3's sound driver modes (`sounds.h` assumes 00/10/11).

@@ -1,6 +1,6 @@
 # Phase 3: analysis and recompilation of Metal Slug 3
 
-**Status: in progress.** The recompiled program is built from three MAME recordings (attract,
+**Status: ready to close, awaiting the user's approval.** The recompiled program is built from three MAME recordings (attract,
 scripted game, and `partida1`, a 16.8-minute game the user recorded by hand: Missions 1 and 2 and
 the start of 3). Two differences from MAME found by that recording are open (below).
 
