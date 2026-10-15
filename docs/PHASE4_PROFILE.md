@@ -32,10 +32,53 @@ blood, title logo, sound player, original slowdown off).
 | Current mission / section | `0x10040C` / `0x10040D` | the mission controller's object at `0x10039C` (`$70`/`$71`) |
 | Mission / section to start | `0x10ED7A` / `0x10ED7B` | read at `0xED116`; set by `0xED9F4` |
 
-- **Debug dips seen so far** (developer mode on, scripted game): `0x0100` shows an on-screen
-  readout (PROCESS, FREE, ZOMBIE, EC/EB, VIEW, SCROLL); `0x0080` and `0x2000` mark the enemies
-  (collision boxes); `0x0800` and `0x1000` change the game (still to be identified). To be
-  completed.
+| Player tables (P1 / P2) | `0x10EAF0` / `0x10EAFE` | `$6AF0(a5)`, 0xE bytes each: +1 shot counter, +2 sub-type, +3 weapon, +4 grenade type, +5 bombs, +0xA ammo (word, 0xFFFF infinite) |
+| Player objects | `0x1004FC` / `0x1005AC` | `$80`: their table; `$6C`: player; `$94`: cleared on pickup |
+| Status objects | `0x10023C` / `0x1002EC` | `$6A` player, `$7E` character (internal: Marco 0, Tarma 1, Eri 2, Fio 3; taken by the next life, `0x433C2`), `$7F` lives (from the BIOS lives option `0x10FD88`) |
+| Weapon records | `0x21C2E` | 18 x 10 bytes: weapon, class, sub-type, -, initial ammo, ammo per extra pickup, announcer voice; pickup routine `0x21D68`-`0x21E02` |
+
+### Developer menu and debug dips
+
+The developers' menu is in the program, as in Metal Slug X: "(PAUSE) / SET DEBUG DIP / TEST
+STAGE / COLOR BAR" (`0x6163`), opened from the developer pause (SELECT + D). "SET DEBUG DIP" lists
+15 switches (names at `0x6658`-`0x67AF`, half-width katakana; item -> bit table at `0x6866`; the
+toggle at `0x68A2` flips the bit in `0x10F000`):
+
+| Bit | Name in the program | Meaning |
+|---|---|---|
+| `0x8000` | ムテキ | invincible |
+| `0x0100` | VIEW INFOMATION | on-screen readout (PROCESS, FREE, ZOMBIE, VIEW, SCROLL) |
+| `0x0200` | イツデモPAUSE | pause anytime |
+| `0x0800` / `0x1000` | VIEW GEO SCROLL A / B | ground lines |
+| `0x2000` / `0x4000` / `0x0080` | VIEW ATTACK / BODY / PUSH RECT | collision boxes |
+| `0x0004` | ムセイゲン グレネード | unlimited grenades |
+| `0x0008` | ムセイゲン POWガン | unlimited ammo |
+| `0x0002` | VIEW PA ポイント | PA point |
+| `0x0001` | Dボタン、テキ ゼンメツ | D button: every enemy dies |
+| `0x0040` | "PAUSE"ヒョウジOFF | no "PAUSE" text |
+| `0x0020` | BGM OFF | music off |
+| `0x0400` | WARN パレット オーバー | palette overflow warning (Metal Slug X: CPU meter) |
+
+- `0x0010` has a visible effect but no menu entry (not identified).
+- The same menu holds a sound test (`0x343CB`), and the memory card menu "DATA LOAD / SAVE,
+  STAGE SELECT, STAGE 1-5" (`0x8524`), the continue from a saved mission.
+- **Against MAME** (`analysis\phase4\debug`): developer mode with every menu dip at once
+  (`PD_DIPS=FB8F`) is identical in RAM, image and audio; developer mode alone differs only in one
+  VBlank's interrupt residue (known list).
+
+### Cheats
+
+- The player table layout, the weapons and the soldier storage are now in the game profile
+  (Metal Slug X: unchanged, its cheats give byte-identical runs before and after).
+- Weapon names: 2-11 keep Metal Slug X's (same classes and announcer voices), 12-15 identified by
+  their shots (Enemy Chaser, Iron Lizard, Drop Shot, Super Grenade); 16 and 17 fire without using
+  ammo and stay unnamed; 1 has infinite ammo (Metal Slug X: "Big blast (unused?)").
+- "In game" without a game state address: BIOS player status 1 and the player object pointing to
+  its table.
+- **Against MAME** (`analysis\phase4\cheats`): a game with the cheats (`PD_CHEAT`: Enemy Chaser,
+  63 bombs, 7 lives, Eri, Heavy Machine Gun) equals a MAME run writing the same bytes at the same
+  moments (`PD_POKE`) in RAM, image and audio. The lives counter on screen only redraws at the
+  next death (the game's HUD; the same in MAME).
 
 ### Starting at any mission
 
