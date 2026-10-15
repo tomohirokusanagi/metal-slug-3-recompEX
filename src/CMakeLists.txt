@@ -193,11 +193,17 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
             file(READ "${base}_frames.txt" frames)
             string(STRIP "${date}" date)
             string(STRIP "${frames}" frames)
+            # <NAME>_known_vblank.txt: VBlanks where MAME takes the VBlank interrupt one instruction
+            # apart (docs/PHASE3_RECOMP.md); the test then requires exactly those differences.
+            set(known)
+            if(EXISTS "${base}_known_vblank.txt")
+                set(known --known-differences ${base}_known_vblank.txt)
+            endif()
             add_test(NAME mslug3_play_${run}_vs_mame
                      COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
                              --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
                              --inputs ${base}_replay_inputs.txt --reference ${fp}
-                             --frames ${frames} --date ${date}
+                             --frames ${frames} --date ${date} ${known}
                              --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_play_${run}_fingerprints_port.txt)
             set_tests_properties(mslug3_play_${run}_vs_mame PROPERTIES LABELS mslug3)
             if(EXISTS "${base}_replay_mame.wav")           # mame_run.py --replay --wav

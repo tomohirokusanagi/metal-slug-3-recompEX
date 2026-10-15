@@ -16,8 +16,7 @@ the start of 3). Two differences from MAME found by that recording are open (bel
   (20 M cycles from reset) and `lockstep_mslug3_game` (120 M cycles from a MAME dump at frame
   5 000 of the scripted game, in Mission 1: 10.3 M instructions).
 - Metal Slug X: its 20 tests pass, including its two lockstep tests.
-- `ctest`: **29/30** (10 Metal Slug 3, 20 Metal Slug X): every test but
-  `mslug3_play_partida1_vs_mame` (below).
+- `ctest`: **30/30** (10 Metal Slug 3, 20 Metal Slug X).
 
 ## Where Metal Slug 3's code runs
 
@@ -53,17 +52,28 @@ instructions. Full report: `docs/PHASE3_COVERAGE.md`.
 VBlanks differ in RAM, all in the same way; this also happens with the interpreter only: it is
 not a recompilation error.
 
-- **VBlank interrupt boundary.** In 53 VBlanks MAME takes the VBlank interrupt one instruction
-  earlier or later than the port (the game is in its wait loop `cmpi.b #2,-$2be8(a5)` /
-  `bcs`). Only the leftovers of the interrupt frame differ (the return address under the stack,
-  `0x10F2FB`, and a saved PC at `0x10E926`); the game state is the same.
+- **VBlank interrupt boundary (residual, accepted).** In 53 VBlanks MAME takes the VBlank
+  interrupt one instruction earlier or later than the port (the game is usually in its wait loop
+  `cmpi.b #2,-$2be8(a5)` / `bcs`). What differs, checked byte by byte in all 74 VBlanks:
+  - stack residue below `0x10F300` (the old return address and nested call frames) and a saved
+    PC at `0x10E926`;
+  - three timing-derived words, each for one or two VBlanks: `0x105419` (the video line the game
+    reads right after the wait loop, `move.w $3C0006` -> `-$2be7(a5)`, a slowdown measure),
+    `0x109C32` and `0x109CE8`.
+  - The game recovers by itself: every image is identical, and so is the RAM in every other
+    VBlank.
   - Between two VBlanks every instruction has the same duration in MAME and in the port
     (`tools/mame/cycles.lua`, `compare_cycles`), and the handler entries keep a constant offset
     (`tools/mame/entry_cycles.lua`, `PD_WATCH_PC`) except in these frames: MAME accepts the
     interrupt as if it had come 2-4 cycles earlier or later.
   - In about 10 000 other frames with the same margins MAME agrees with the port. Moving the
     VBlank (+27 cycles) or the Bcc.b sampling breaks the other runs; +28 changes nothing.
-    YM2610 timers, I/O and sound commands are not near those VBlanks.
+    YM2610 timers, I/O, sound commands and MAME's 20 ms sound update are not near those
+    VBlanks. The cause is inside MAME's scheduler, not in the emulated hardware; the time-boxed
+    study ends here.
+  - The test accepts exactly these 74 VBlanks (`analysis\phase3\play\partida1_known_vblank.txt`,
+    `compare_fingerprints.py KNOWN.txt`, `verify_mission.py --known-differences`): a new
+    difference fails, and so does a known one that no longer differs.
 - **SSG noise (fixed).** At 96.46 s the Z80 raised the volume of SSG channel C with noise
   enabled (`R07=1C`, `R0A=01`), and the noise differed from then on: MAME's noise generator was
   497 steps ahead of the port's. Found as a black box:
@@ -110,6 +120,5 @@ not a recompilation error.
 
 ## Pending
 
-- The VBlank interrupt boundary above (time-boxed study, then documented as residual).
 - Missions 3-5: more recordings when available.
 - Phase close: report and CLAUDE.md.
