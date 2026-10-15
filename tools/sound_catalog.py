@@ -11,7 +11,12 @@ Valid ranges (anything outside is the driver reading past its tables):
 Names: only the ones confirmed with screenshots of the recorded playthrough
 (docs/PHASE6_REMASTER.md); the rest are identified by number.
 
-Usage: python sound_catalog.py CATALOG_DIR OUTPUT.c
+Metal Slug 3 (MS3_NAMES, MS3_RANGES; docs/PHASE4_PROFILE.md): the same driver modes, music 20-3F;
+names confirmed by the moment they play in the recorded runs, or by matching Metal Slug X's named
+sound (same mode, correlation >= 0.99 of the catalog audio: the same sample), or by the game's
+weapon records (announcer voice).
+
+Usage: python sound_catalog.py CATALOG_DIR OUTPUT.c [mslugx|mslug3]
 """
 from __future__ import annotations
 
@@ -75,6 +80,54 @@ NAMES = {
     ("11", 0x5C): "Mobile Satellite!",
     ("11", 0x5D): "Thunder Cloud!",
 }
+MS3_RANGES = {"00": (0x20, 0x3F), "10": (0x20, 0xFF), "11": (0x20, 0xFF)}
+MS3_NAMES = {
+    # music: by the moment it plays (the user's recording and the scripted missions)
+    ("00", 0x20): "Mission complete (fanfare)",
+    ("00", 0x21): "How to play",
+    ("00", 0x22): "Game over",
+    ("00", 0x23): "Soldier select",
+    ("00", 0x24): "Boss battle",
+    ("00", 0x25): "Mission 1",
+    ("00", 0x28): "Mission 2",
+    ("00", 0x2B): "Mission 4",
+    ("00", 0x2D): "Mission 5",
+    ("00", 0x35): "Mission 3",
+    # effects: the same sample as Metal Slug X's
+    ("10", 0x22): "Big explosion",
+    ("10", 0x25): "Explosion",
+    ("10", 0x2A): "Grenade explosion",
+    ("10", 0x8C): "Slug vulcan",
+    ("10", 0xF2): "Armor hit",
+    ("10", 0xF7): "Pistol",
+    # voices: Metal Slug X's sample, the weapon records (0x21C2E) or the mission start
+    ("11", 0x24): "Okay!",
+    ("11", 0x25): "Female scream",
+    ("11", 0x2C): "Flame Shot!",
+    ("11", 0x2D): "Heavy Machine Gun!",
+    ("11", 0x2E): "Rocket Launcher!",
+    ("11", 0x2F): "Shotgun!",
+    ("11", 0x30): "Laser Gun!",
+    ("11", 0x31): "Mission 1... start!",
+    ("11", 0x32): "Mission 2... start!",
+    ("11", 0x33): "Mission 3... start!",
+    ("11", 0x34): "Mission 4... start!",
+    ("11", 0x35): "Mission 5... start!",
+    ("11", 0x37): "Mission complete!",
+    ("11", 0x3A): "Thank you!",
+    ("11", 0x3C): "Come on, boy!",
+    ("11", 0x3D): "Go home to mommy!",
+    ("11", 0x54): "Armor Piercer!",
+    ("11", 0x55): "Stone!",
+    ("11", 0x56): "Fire Bomb!",
+    ("11", 0x57): "Grenade!",
+    ("11", 0x58): "Enemy Chaser!",
+    ("11", 0x59): "Super Grenade!",
+    ("11", 0x5A): "Iron Lizard!",
+    ("11", 0x5B): "Drop Shot!",
+    ("11", 0x5C): "Mobile Satellite!",
+    ("11", 0x5D): "Thunder Cloud!",
+}
 NAME_PREFIX = {"00": "Track", "10": "Effect", "11": "Voice"}
 
 
@@ -96,12 +149,13 @@ def main() -> int:
     rows = []
     for mode in ("00", "10", "11"):
         cat = read_catalog(folder / f"cat_p{mode}.tsv")
-        lo, hi = RANGES[mode]
+        lo, hi = (MS3_RANGES if game == "mslug3" else RANGES)[mode]
         for cmd in range(lo, hi + 1):
             secs, looping = cat.get(cmd, (0.0, 0))
             if secs <= 0:
                 continue
-            name = (NAMES if game == "mslugx" else {}).get((mode, cmd), f"{NAME_PREFIX[mode]} {cmd:02X}")   # NAMES: Metal Slug X
+            names = NAMES if game == "mslugx" else MS3_NAMES if game == "mslug3" else {}
+            name = names.get((mode, cmd), f"{NAME_PREFIX[mode]} {cmd:02X}")
             tenths = 0xFFFF if looping else min(int(round(secs * 10)), 0xFFFE)
             rows.append(f'    {{0x{mode}, 0x{cmd:02X}, {tenths}, "{name}"}},')
     text = (

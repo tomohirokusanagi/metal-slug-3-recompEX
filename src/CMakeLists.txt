@@ -351,6 +351,14 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                          --inputs ${play1}_replay_inputs.txt --date ${date})
         set_tests_properties(mslug3_savestate_game PROPERTIES LABELS mslug3 PASS_REGULAR_EXPRESSION "IDENTICAL")
     endif()
+    # Phase 4: the sound menu (Metal Slug 3's list, src/games/mslug3/sounds.c) is audible in the
+    # middle of the user's game and, after closing it, the game stays identical.
+    if(EXISTS "${play1}_replay_inputs.txt")
+        add_test(NAME mslug3_sound_menu
+                 COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 3000 --test-sounds
+                         --inputs ${play1}_replay_inputs.txt --date ${date})
+        set_tests_properties(mslug3_sound_menu PROPERTIES LABELS mslug3)
+    endif()
     # The YM2610 probes behind the ADPCM-B changes to ymfm (docs/ADPCM_B.md): the port's chip
     # against MAME driving the chip directly (tools/mame/ym_probe.lua).
     set(probes ${PD_ANALYSIS}/phase2/adpcmb)

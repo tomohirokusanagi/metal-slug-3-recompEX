@@ -20,6 +20,9 @@ typedef struct {
     const char *name;
 } Sound;
 
+/* Gamepad rumble of an effect (driver mode 10): big motor, small motor, milliseconds. */
+typedef struct { uint8_t command; uint16_t low, high, ms; } SoundRumble;
+
 /* Debug dips (bits of the word at dips_word) behind the frontend's switches; 0 = the game has
    none. The names are the developers' own "SET DEBUG DIP" menu, in the game's program. */
 typedef struct {
@@ -39,6 +42,8 @@ typedef struct {
     int n_vehicles;
     const Sound *sounds;                /* built-in sound names */
     const int *n_sounds;
+    const SoundRumble *rumble;          /* rumble of the identified effects */
+    int n_rumble;
     /* Addresses and values (see the game's profile file for what each one is). */
     uint32_t wait_start;
     uint32_t wait_end;

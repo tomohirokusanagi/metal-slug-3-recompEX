@@ -43,6 +43,27 @@ static const char *const WEAPONS[] = {
 /* Transformations: player object +0x93 (0 / 1 normal, 2 fat, 3 mummy). */
 static const CheatForm FORMS[] = {{0, "Normal"}, {2, "Fat"}, {3, "Mummy"}};
 
+/* Rumble: effects (mode 10) identified in Mission 1. Low = big motor (thumps), high = small motor
+   (buzz). */
+static const SoundRumble RUMBLE[] = {
+    {0x22, 0xFFFF, 0xA000, 380},                 /* big explosion */
+    {0xF2, 0xE000, 0x9000, 300},                 /* armor hit */
+    {0x25, 0xC000, 0x8000, 260},                 /* explosion */
+    {0x21, 0xC000, 0x8000, 260},                 /* explosion */
+    {0xA3, 0xB000, 0x7000, 240},                 /* explosion */
+    {0xF5, 0xA000, 0x6000, 200},                 /* grenade or mortar explosion */
+    {0x84, 0x9000, 0x7000, 140},                 /* Slug cannon */
+    {0x8C, 0x2800, 0x5000, 45},                  /* Slug vulcan */
+    {0x8D, 0x2000, 0x4000, 40},                  /* burst */
+    {0xF7, 0x1800, 0x3000, 35},                  /* pistol */
+    /* tuned by the user (Phase 8) */
+    {0x27, 0xE000, 0x9800, 320},                 /* grenade explosion */
+    {0x2F, 0xE000, 0x9800, 320},                 /* explosion */
+    {0xF8, 0xE000, 0x9800, 320},                 /* laser */
+    {0xF4, 0x9000, 0x7000, 150},                 /* (medium) */
+    {0x48, 0x2000, 0x4000, 45},                  /* rope cut */
+};
+
 extern const Sound MSLUGX_SOUNDS[];       /* sounds.c (generated) */
 extern const int MSLUGX_SOUND_COUNT;
 
@@ -56,6 +77,8 @@ const GameProfile game_profile = {
     .n_vehicles = (int)(sizeof VEHICLES / sizeof VEHICLES[0]),
     .sounds = MSLUGX_SOUNDS,
     .n_sounds = &MSLUGX_SOUND_COUNT,
+    .rumble = RUMBLE,
+    .n_rumble = (int)(sizeof RUMBLE / sizeof RUMBLE[0]),
 
     /* Main loop: waits for VBlank at 0x39B0-0x3A3E (bclr #7,-$7F75(a5); beq) and exits at 0x3A42. */
     .wait_start = 0x39B0u,

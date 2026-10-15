@@ -11,7 +11,7 @@
  *
  * Rumble: the game does not report explosions, but it does send a sound command for each one.
  * The driver mode is tracked and the sound's rumble is requested: the user's choice or, if none,
- * the one from the table of identified effects (docs/PHASE6_REMASTER.md). Within a frame the
+ * the one from the game profile's table of identified effects (game_profile.rumble). Within a frame the
  * strongest wins, and a stronger one in progress is not cut short.
  */
 #include "sounds.h"
@@ -135,26 +135,6 @@ static const char *sound_name(uint8_t mode, uint8_t cmd)
 typedef struct { uint16_t low, high, ms; } Rumble;
 static const Rumble LEVEL[VIB_COUNT] = {{0, 0, 0}, {0x2000, 0x4000, 45}, {0x9000, 0x7000, 150}, {0xE000, 0x9800, 320}};
 
-/* Effects (mode 10) identified in Mission 1. Low = big motor (thumps), high = small motor
-   (buzz). */
-static const struct { uint8_t command; Rumble v; } TABLE[] = {
-    {0x22, {0xFFFF, 0xA000, 380}},               /* big explosion */
-    {0xF2, {0xE000, 0x9000, 300}},               /* armor hit */
-    {0x25, {0xC000, 0x8000, 260}},               /* explosion */
-    {0x21, {0xC000, 0x8000, 260}},               /* explosion */
-    {0xA3, {0xB000, 0x7000, 240}},               /* explosion */
-    {0xF5, {0xA000, 0x6000, 200}},               /* grenade or mortar explosion */
-    {0x84, {0x9000, 0x7000, 140}},               /* Slug cannon */
-    {0x8C, {0x2800, 0x5000, 45}},                /* Slug vulcan */
-    {0x8D, {0x2000, 0x4000, 40}},                /* burst */
-    {0xF7, {0x1800, 0x3000, 35}},                /* pistol */
-    /* tuned by the user (Phase 8) */
-    {0x27, {0xE000, 0x9800, 320}},               /* grenade explosion */
-    {0x2F, {0xE000, 0x9800, 320}},               /* explosion */
-    {0xF8, {0xE000, 0x9800, 320}},               /* laser */
-    {0xF4, {0x9000, 0x7000, 150}},               /* (medium) */
-    {0x48, {0x2000, 0x4000, 45}},                /* rope cut */
-};
 
 static const Rumble *rumble_of(uint8_t mode, uint8_t cmd)
 {
@@ -162,8 +142,12 @@ static const Rumble *rumble_of(uint8_t mode, uint8_t cmd)
     if (m < 0 || mode == MODE_MUSIC) return NULL;
     if (u.vib[m][cmd] != VIB_AUTO) return u.vib[m][cmd] ? &LEVEL[u.vib[m][cmd]] : NULL;
     if (mode != MODE_EFFECTS) return NULL;
-    for (size_t i = 0; i < sizeof TABLE / sizeof TABLE[0]; i++)
-        if (TABLE[i].command == cmd) return &TABLE[i].v;
+    static Rumble r;                             /* the game profile's table (identified effects) */
+    for (int i = 0; i < game_profile.n_rumble; i++)
+        if (game_profile.rumble[i].command == cmd) {
+            r = (Rumble){game_profile.rumble[i].low, game_profile.rumble[i].high, game_profile.rumble[i].ms};
+            return &r;
+        }
     return NULL;
 }
 
