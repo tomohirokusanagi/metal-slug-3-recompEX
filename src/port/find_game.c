@@ -20,6 +20,7 @@
 
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -35,7 +36,11 @@ typedef struct {
 
 static void add(Places *p, const char *path)
 {
+#ifdef _WIN32
+    for (int i = 0; i < p->n; i++) if (!_stricmp(p->list[i], path)) return;     /* case-insensitive paths */
+#else
     for (int i = 0; i < p->n; i++) if (!strcmp(p->list[i], path)) return;
+#endif
     if (p->n < p->max) snprintf(p->list[p->n++], 1024, "%s", path);
 }
 
@@ -102,14 +107,16 @@ static void steam_library(Places *p, const char *library)
     closedir(d);
 }
 
+/* PD_STEAM_ROOT: a Steam folder instead of the registry's (tests: a simulated install). */
 static void steam(Places *p)
 {
     wchar_t value[1024];
     DWORD n = sizeof value;
     char root[1024];
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, NULL, value, &n) != ERROR_SUCCESS)
+    if (getenv("PD_STEAM_ROOT")) snprintf(root, sizeof root, "%s", getenv("PD_STEAM_ROOT"));
+    else if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, NULL, value, &n) != ERROR_SUCCESS)
         return;
-    if (WideCharToMultiByte(CP_UTF8, 0, value, -1, root, sizeof root, NULL, NULL) <= 0) return;
+    else if (WideCharToMultiByte(CP_UTF8, 0, value, -1, root, sizeof root, NULL, NULL) <= 0) return;
     steam_library(p, root);
     /* Other libraries: lines  "path"  "D:\\SteamLibrary"  in libraryfolders.vdf. */
     char vdf[1200];
