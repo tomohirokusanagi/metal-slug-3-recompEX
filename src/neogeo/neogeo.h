@@ -186,6 +186,10 @@ extern FILE *ng_trace;                 /* optional diagnostic trace (NULL = off)
 extern FILE *ng_trace_io;              /* I/O writes between two cycles (comparison with MAME) */
 extern int64_t ng_trace_from, ng_trace_to;
 extern uint32_t ng_watch_write;          /* work RAM word whose writes are logged to stdout (0 = off) */
+/* Optional hook on one work RAM word (ng_hook_word, even address; 0 = off): called after each
+   write to it with the word before and after (the frontend's Boss Rush, bossrush.c). */
+extern uint32_t ng_hook_word;
+extern void (*ng_on_hook_write)(uint16_t before, uint16_t after);
 extern FILE *ng_trace_reads;          /* input port reads (diagnostics) */
 /* Optional hook: called when the 68000 acknowledges the VBlank (3C000C, bit 2). */
 extern void (*ng_on_vblank_ack)(void);

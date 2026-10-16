@@ -258,6 +258,8 @@ static void order_video_write(void)
 }
 
 uint32_t ng_watch_write;
+uint32_t ng_hook_word;
+void (*ng_on_hook_write)(uint16_t before, uint16_t after);
 
 static void write_bus(uint32_t a, uint16_t v, uint16_t mask)
 {
@@ -266,11 +268,16 @@ static void write_bus(uint32_t a, uint16_t v, uint16_t mask)
         printf("W f=%llu pc=%06X a=%06X v=%04X mask=%04X\n", (unsigned long long)ng.frames, ng_cpu.pc, a, v, mask);
     if ((a >= 0x3A0000 && a < 0x3E0000) || (a >= 0x400000 && a < 0x800000)) order_video_write();
     switch (a >> 20) {
-    case 0x1:
+    case 0x1: {
+        uint32_t full = a;
         a &= 0xFFFF;
+        uint16_t before = (uint16_t)(ng.ram[a] << 8 | ng.ram[a + 1]);
         if (mask & 0xFF00) ng.ram[a] = (uint8_t)(v >> 8);
         if (mask & 0x00FF) ng.ram[a + 1] = (uint8_t)v;
+        if (full == ng_hook_word && ng_on_hook_write)
+            ng_on_hook_write(before, (uint16_t)(ng.ram[a] << 8 | ng.ram[a + 1]));
         return;
+    }
     case 0x2:
         if (ng_game->cart == NG_CART_ALTERA_MSLUGX) {
             if (a >= 0x2FFFE0 && a <= 0x2FFFEF) { prot_write(a - 0x2FFFE0, v); return; }

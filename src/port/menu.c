@@ -27,6 +27,7 @@
 #include "logo.h"
 #include "profile.h"
 #include "bossbar.h"
+#include "bossrush.h"
 #include "progress.h"
 #include "records.h"
 #include "sounds.h"
@@ -37,9 +38,9 @@ enum {
     OP_QUIT, OP_MODES, OP_SAVES,
     /* start screen modes */
     OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH,
-    OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_BEST, OP_RES_DONE,
+    OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_BEST, OP_RES_BOSSES, OP_RES_RUSH_BEST, OP_RES_DONE,
     /* records */
-    OP_RECORDS, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
+    OP_RECORDS, OP_REC_RUSH, OP_REC_RUSH_BOSSES, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
     OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR,
     /* settings */
@@ -70,7 +71,8 @@ PAGE(P_MODES, L_MODES, 0, "GAME MODES", OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH);
 PAGE(P_MISSIONS, L_MISSIONS, 0, "MISSION MODE", OP_MISSION_1, OP_MISSION_1 + 1, OP_MISSION_1 + 2, OP_MISSION_1 + 3,
      OP_MISSION_1 + 4, OP_MISSION_1 + 5, OP_MISSION_1 + 6, OP_MISSION_1 + 7);
 PAGE(P_RESULTS, L_LIST, 0, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_BEST, OP_RES_DONE);
-PAGE(P_RECORDS, L_LIST, 0, "RECORDS", OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_M1 + 1, OP_REC_M1 + 2,
+PAGE(P_RUSH_RESULTS, L_LIST, 0, "BOSS RUSH", OP_RES_BOSSES, OP_RES_TIME, OP_RES_SCORE, OP_RES_RUSH_BEST, OP_RES_DONE);
+PAGE(P_RECORDS, L_LIST, 0, "RECORDS", OP_REC_RUSH, OP_REC_RUSH_BOSSES, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_M1 + 1, OP_REC_M1 + 2,
      OP_REC_M1 + 3, OP_REC_M1 + 4, OP_REC_M1 + 5, OP_REC_M1 + 6, OP_REC_M1 + 7);
 PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 /* Settings: one tab each. */
@@ -128,8 +130,9 @@ void menu_start(void) { open_page(&P_START); }
 void menu_arcade_results(void)
 {
     int o[32];
-    open_page(&P_RESULTS);
-    m.sel[0] = page_ops(&P_RESULTS, o) - 1;           /* "Back to start screen" */
+    const Page *p = fe_rush_mode() ? &P_RUSH_RESULTS : &P_RESULTS;
+    open_page(p);
+    m.sel[0] = page_ops(p, o) - 1;                    /* "Back to start screen" */
 }
 void menu_pause(void) { open_page(&P_PAUSE); }
 int menu_open(void) { return m.level >= 0; }
@@ -230,6 +233,10 @@ static const char *label_en(int op)
     case OP_RECORDS: return "Records";
     case OP_REC_ARCADE: return "Arcade: best score";
     case OP_REC_FURTHEST: return "Arcade: furthest mission";
+    case OP_REC_RUSH: return "Boss Rush: best time";
+    case OP_REC_RUSH_BOSSES: return "Boss Rush: most bosses";
+    case OP_RES_BOSSES: return "Bosses defeated";
+    case OP_RES_RUSH_BEST: return "Best time";
     case OP_RES_DONE: return "Back to start screen";
     case OP_INTEGER: return "Integer scale";
     case OP_WINDOW_SIZE: return "Window size";
@@ -279,7 +286,7 @@ static int submenu(int op)
 /* Values only shown, not changed (results and records). */
 static int is_result(int op)
 {
-    return (op >= OP_RES_SCORE && op <= OP_RES_BEST) || (op >= OP_REC_ARCADE && op <= OP_REC_LAST);
+    return (op >= OP_RES_SCORE && op <= OP_RES_RUSH_BEST) || (op >= OP_REC_RUSH && op <= OP_REC_LAST);
 }
 
 static void time_text(uint64_t frames, char *b, size_t n)
@@ -331,6 +338,7 @@ static void value(int op, char *b, size_t n)
         int used;
         fe_arcade_result(&score, &frames, &used);
         if (op == OP_RES_SCORE) snprintf(b, n, "%u", (unsigned)score);
+        else if (op == OP_RES_TIME && fe_rush_mode()) records_time_text((uint32_t)frames, b, (int)n);
         else if (op == OP_RES_TIME) time_text(frames, b, n);
         else snprintf(b, n, "%d", used);
         break;
@@ -341,6 +349,20 @@ static void value(int op, char *b, size_t n)
         break;
     case OP_REC_FURTHEST:
         if (records_arcade_mission()) snprintf(b, n, T("Mission %d"), records_arcade_mission());
+        else snprintf(b, n, "-");
+        break;
+    case OP_RES_BOSSES: {
+        int d, t, c;
+        fe_rush_result(&d, &t, &c);
+        snprintf(b, n, "%d / %d%s%s", d, t, c ? "  ·  " : "", c ? T("Cleared!") : "");
+        break;
+    }
+    case OP_RES_RUSH_BEST: case OP_REC_RUSH:
+        if (records_rush_frames()) records_time_text(records_rush_frames(), b, (int)n);
+        else snprintf(b, n, "-");
+        break;
+    case OP_REC_RUSH_BOSSES:
+        if (records_rush_defeated()) snprintf(b, n, "%d / %d", records_rush_defeated(), bossrush_total());
         else snprintf(b, n, "-");
         break;
     case OP_START_MISSION: {
@@ -420,7 +442,7 @@ static const char *help_en(int op)
     case OP_RESUME: return "Back to the game you left when you quit";
     case OP_ARCADE: return "The whole game like the original machine. No saving or cheats.";
     case OP_MISSIONS: return "Start at any mission you have already reached.";
-    case OP_BOSS_RUSH: return "Every boss in a row, with your score and your weapon.";
+    case OP_BOSS_RUSH: return "Every boss in a row in one game, with one credit.";
     case OP_INTEGER: return "Sharpest pixels at any resolution (4K, 8K): black borders may appear";
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
@@ -428,7 +450,9 @@ static const char *help_en(int op)
     case OP_BOSS_BAR: return "The life of bosses and big enemies, from their first hit (drawn over the game, the game is not changed)";
     case OP_RES_DONE: return "Back to the start screen";
     case OP_RECORDS: return "Best times and scores of each mission and of Arcade mode";
-    case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST:
+    case OP_RES_BOSSES: return "In one game: two in Mission 2, two in Mission 5";
+    case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: case OP_REC_RUSH: case OP_REC_RUSH_BOSSES:
+    case OP_RES_RUSH_BEST:
         return "Only clean games count: no cheats, debug options, slowdown off or loaded games";
     default: return "";
     }
@@ -469,6 +493,7 @@ static int available(int op)
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
     case OP_BOSS_BAR: return bossbar_supported();
     case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
+    case OP_BOSS_RUSH: case OP_REC_RUSH: case OP_REC_RUSH_BOSSES: case OP_RES_RUSH_BEST: return bossrush_supported();
     default:
         if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) return op - OP_MISSION_1 < (int)g->missions;
         if (op >= OP_REC_M1 && op <= OP_REC_LAST) return records_supported() && op - OP_REC_M1 < (int)g->missions;
@@ -523,7 +548,7 @@ static void do_action(int op, int d)
         else { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); }
         break;
     case OP_MISSIONS: if (!d) push_page(&P_MISSIONS); break;
-    case OP_BOSS_RUSH: if (!d) fe_notify(T("Coming soon")); break;
+    case OP_BOSS_RUSH: if (!d) { close_menu(); fe_rush_start(); } break;
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
@@ -1140,8 +1165,12 @@ static void draw_modes(const Page *p)
     snprintf(crumb, sizeof crumb, "%s › %s", up(T("Home")), up(T("Modes")));
     page_header(p->title, crumb);
     float gap = 32, x0 = 64, cw = (VW - 128 - gap * (n - 1)) / (n ? n : 1), y = 140, ch = 440, art = 200;
+    if (cw > 380) {                                   /* few cards (Metal Slug X: Arcade only): centred */
+        cw = 380;
+        x0 = (VW - n * cw - gap * (n - 1)) / 2;
+    }
     for (int i = 0; i < n; i++) {
-        int op = ops[i], s = i == m.sel[m.level], locked = op == OP_BOSS_RUSH;
+        int op = ops[i], s = i == m.sel[m.level], locked = 0;
         float x = x0 + i * (cw + gap);
         add_hit(x, y, cw, ch, HIT_ITEM, i, 0);
         fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
@@ -1155,6 +1184,9 @@ static void draw_modes(const Page *p)
         } else if (op == OP_MISSIONS) {
             snprintf(big, sizeof big, "%d / %u", progress_unlocked(), (unsigned)game_profile.missions);
             snprintf(small, sizeof small, "%s", up(T("Unlocked")));
+        } else if (op == OP_BOSS_RUSH) {
+            snprintf(big, sizeof big, "%d", bossrush_total());
+            snprintf(small, sizeof small, "%s", up(T("Bosses")));
         }
         if (locked) {
             lock_icon(cx, cy - 14, 44, C_DIM);
@@ -1175,9 +1207,14 @@ static void draw_modes(const Page *p)
         text(UI_STENCIL, fit(UI_STENCIL, 28, 1, name, cw - 40), 1, x + 20, y + art + 36,
              locked ? C_DIM : s ? C_ACCENT : C_TEXT, name);
         wrap(UI_REGULAR, 16, x + 20, y + art + 64, cw - 40, 23, locked ? C_DIM : C_BODY, help(op));
-        if (op == OP_ARCADE && records_supported() && records_arcade_score()) {
-            char b[64];
-            snprintf(b, sizeof b, "%u", (unsigned)records_arcade_score());
+        char rec[64] = "";
+        if (op == OP_ARCADE && records_supported() && records_arcade_score())
+            snprintf(rec, sizeof rec, "%u", (unsigned)records_arcade_score());
+        if (op == OP_BOSS_RUSH && records_rush_frames()) records_time_text(records_rush_frames(), rec, sizeof rec);
+        else if (op == OP_BOSS_RUSH && records_rush_defeated())
+            snprintf(rec, sizeof rec, "%d / %d", records_rush_defeated(), bossrush_total());
+        if (rec[0]) {
+            const char *b = rec;
             fill(x + 20, y + ch - 62, cw - 40, 42, C_GROUND, 255);
             outline(x + 20, y + ch - 62, cw - 40, 42, 1, C_LINE);
             text(UI_SEMIBOLD, 13, 2, x + 32, y + ch - 41, C_MUTED, up(T("Record")));

@@ -12,6 +12,7 @@ static int keep_fat[2];
 int cheats_devmode;
 int cheats_start_mission;
 int cheats_start_mission_once = -1;
+int cheats_start_section_once = -1;
 FILE *cheats_spawn_log;
 
 const char *const CHEATS_SOLDIER_NAME[4] = {"Marco", "Eri", "Tarma", "Fio"};
@@ -232,7 +233,9 @@ void cheats_frame(void)
         uint8_t *m = ram8(game_profile.start_mission);
         if (m[0] == 0 && m[1] == 0) {
             if (start > 0) m[0] = (uint8_t)start;
+            if (cheats_start_mission_once >= 0 && cheats_start_section_once >= 0) m[1] = (uint8_t)cheats_start_section_once;
             cheats_start_mission_once = -1;
+            cheats_start_section_once = -1;
         }
     }
     /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */

@@ -99,7 +99,7 @@ if(WIN32)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/ui_font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
-    port/progress.c port/records.c port/bossbar.c
+    port/progress.c port/records.c port/bossbar.c port/bossrush.c
     ${PROJECT_SOURCE_DIR}/external/fonts/black_ops_one.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_regular.c
     ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_semibold.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_bold.c)
 
@@ -400,6 +400,20 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                 PASS_REGULAR_EXPRESSION "bossbar 3700: boss 1007BC 10/5000
 bossbar 3703: boss 1007BC 0/5000 dead"
                 FAIL_REGULAR_EXPRESSION "enemy")
+        endif()
+        # Boss Rush (bossrush.c): every boss in a row in one game, with the "D kills every enemy" dip
+        # and a bot that walks right: each boss section leads to the next, the last to the ending.
+        if(EXISTS "${boss}/bot_long_d.txt")
+            add_test(NAME mslug3_bossrush_full
+                     COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 16500 --script ${boss}/bot_long_d.txt)
+            set_tests_properties(mslug3_bossrush_full PROPERTIES LABELS mslug3
+                ENVIRONMENT "PD_BOSSRUSH=1;PD_DEVMODE=1;PD_DIPS=8009"
+                PASS_REGULAR_EXPRESSION "bossrush 4689: next boss, 1/7 bosses defeated
+bossrush 10599: next boss, 3/7 bosses defeated
+bossrush 11757: next boss, 4/7 bosses defeated
+bossrush 13287: next boss, 5/7 bosses defeated
+bossrush 14485: next boss, 6/7 bosses defeated
+bossrush 15917: cleared, 7/7 bosses defeated")
         endif()
         # Records: the last mission's step (4 -> 5 when the final boss falls), from the section before
         # the final boss with the "D kills every enemy" dip (not clean: debug options).

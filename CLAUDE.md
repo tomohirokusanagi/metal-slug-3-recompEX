@@ -259,9 +259,8 @@ Details in `docs/ROM_MAP.md`.
       `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
       their code runs interpreted until then (correct, not native).
 - [ ] Quality-of-life features approved later: list in `docs/QOL_FEATURES.md` ("Planned").
-- [ ] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stages 0 and 1 closed (the bosses,
-      their life and death; jumps verified against MAME) and 2 closed (the health bar); stage 3
-      (Boss Rush) next.
+- [x] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stages 0-3 closed (the bosses, their
+      life and death, jumps verified against MAME; the health bar; Boss Rush).
 - [ ] **First real divergence from MAME in normal play:** the final boss's section (Mission 5,
       Rootmars) uses the raster interrupt (~130 per frame); in 0.5 % of them MAME sees the
       interrupt ~2 cycles earlier or later than the port (the Phase 3 residual, MAME's scheduler),

@@ -11,6 +11,8 @@
 typedef struct { uint32_t first, last; } ProfileWindow;
 typedef struct { int type; const char *name; } CheatVehicle;
 typedef struct { int form; const char *name; } CheatForm;
+/* Boss Rush: a boss section (the start mission and section bytes) and the bosses in it. */
+typedef struct { uint8_t mission, section, bosses; } ProfileRush;
 /* A boss's code (its object's routine, +0, is between code_lo and code_hi) and its full life. */
 typedef struct { uint32_t code_lo, code_hi; int life; } ProfileBoss;
 enum { DEV_MENU_SELECT_D = 1, DEV_MENU_D_SELECT = 2 };
@@ -149,6 +151,11 @@ typedef struct {
     uint16_t object_life, object_dead;
     const ProfileBoss *bosses;
     int n_bosses;
+    /* Boss Rush (bossrush.c): the boss sections in order, and the stage start routine that reads
+       the start bytes (start_mission, start_mission + 1). n_rush = 0: no Boss Rush. */
+    const ProfileRush *rush;
+    int n_rush;
+    uint32_t stage_start_first, stage_start_last;
 } GameProfile;
 
 extern const GameProfile game_profile;

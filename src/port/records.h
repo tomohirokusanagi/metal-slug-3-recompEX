@@ -26,6 +26,12 @@ void records_reset_tracking(void);      /* machine reset */
 /* Arcade mode's game over: 1 if the score is a new record. */
 int records_arcade(uint32_t score, int mission);
 
+/* Boss Rush's end (cleared or game over): 1 if it is a new record (a faster clear, or more bosses
+   defeated without a clear yet). */
+int records_rush(int defeated, uint32_t frames, int cleared);
+uint32_t records_rush_frames(void);      /* best clear time, 0 = never cleared */
+int records_rush_defeated(void);         /* most bosses defeated */
+
 /* Best values (0 = none yet). */
 uint32_t records_mission_frames(int mission);
 uint32_t records_mission_score(int mission);

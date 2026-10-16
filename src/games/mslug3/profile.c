@@ -87,6 +87,19 @@ static const ProfileWindow WINDOWS[] = {
     {0x0ED2D8, 0x0ED2E4},     /* section byte set to 0xFF once the mission runs (0xED2DE) */
     {0x0ED704, 0x0ED71E},     /* next mission at the end of one (0xED70C) */
     {0x0ED9F4, 0x0EDA0A},     /* the start mission setter (memory card continue: 0x87FE) */
+    {0x01A8B8, 0x01A8DC},     /* the damage routine: life at +0x4E, dead bit +0x5B (boss bar) */
+    {0x0ECE1A, 0x0ECE96},     /* stage groups (0xECE2C) and the record walk (0xECE78) */
+    {0x0EC240, 0x0ECAAA},     /* the developers' stage table: the boss sections (Boss Rush) */
+};
+
+/* Boss Rush (docs/BOSS_RUSH.md): each boss's section in the developers' stage table (0xEC240). */
+static const ProfileRush RUSH[] = {
+    {0, 4, 1},      /* Mission 1: back from the Asia Maru, the giant hermit crab */
+    {1, 7, 2},      /* Mission 2: the two bosses */
+    {2, 3, 1},      /* Mission 3: the giant robot */
+    {3, 2, 1},      /* Mission 4: the stone head */
+    {4, 9, 1},      /* Mission 5: the fake final boss */
+    {4, 14, 1},     /* Mission 5: the final boss */
 };
 
 /* The bosses' code (docs/BOSS_RUSH.md, stage 1): the routines seen in their objects, with room. */
@@ -105,7 +118,7 @@ const GameProfile game_profile = {
     .subtitle = "",
     .windows = WINDOWS,
     .n_windows = (int)(sizeof WINDOWS / sizeof WINDOWS[0]),
-    .windows_sha256 = "93d630ff9077facaf5768e33aa9d67392753e5dad1cae2397044c57f523cdbee",
+    .windows_sha256 = "7eacacd8640983df6418fbc65b04d434aaf349239554480623745a58612cd40d",
     .vehicles = VEHICLES,
     .n_vehicles = (int)(sizeof VEHICLES / sizeof VEHICLES[0]),
     .sounds = MSLUG3_SOUNDS,
@@ -131,6 +144,10 @@ const GameProfile game_profile = {
     .object_dead = 0x5B,
     .bosses = BOSSES,
     .n_bosses = (int)(sizeof BOSSES / sizeof BOSSES[0]),
+    .rush = RUSH,
+    .n_rush = (int)(sizeof RUSH / sizeof RUSH[0]),
+    .stage_start_first = 0x0ED10Cu,
+    .stage_start_last = 0x0ED130u,
 
     /* Debug dips (word 0x10F000): only with the BIOS development mode (0x10FE80); the game copies
      * the mode to 0x10F002 ($7002(a5), 0x36B7C) and its pause code checks the copy. Forced for the

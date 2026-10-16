@@ -23,6 +23,8 @@ extern int cheats_start_mission;         /* 0 = normal; n = new games start at m
 /* Mission mode: the next new game starts at this mission (0-based; -1 = none), then it goes back
    to -1. Takes precedence over cheats_start_mission. */
 extern int cheats_start_mission_once;
+/* With it: the section (record of the mission's stage group) to start at (-1 = none). */
+extern int cheats_start_section_once;
 /* Research and tests (headless PD_SPAWN_POKES): each spawn writes the RAM bytes it changed there,
    as PD_POKE entries, so that a MAME run can make the same change at the same frame. */
 extern FILE *cheats_spawn_log;

@@ -44,6 +44,7 @@
 #include "progress.h"
 #include "records.h"
 #include "bossbar.h"
+#include "bossrush.h"
 #include "font.h"
 #include "ui_font.h"
 #include "lang.h"
@@ -410,6 +411,7 @@ static struct {
     uint16_t dips;
     int devmode, start_mission, turbo, debug;
     uint8_t coin_was, blocking;
+    int rush, cleared;                        /* Boss Rush */
 } arc;
 
 int fe_arcade_active(void) { return arc.active; }
@@ -429,10 +431,28 @@ void fe_arcade_start(int continues)
     fe_notify(T("Arcade mode: good luck!"));
 }
 
+void fe_rush_start(void)
+{
+    fe_arcade_start(0);
+    arc.rush = 1;
+    bossrush_start();
+    fe_notify(T("Boss Rush: good luck!"));
+}
+
+int fe_rush_mode(void) { return arc.rush; }
+
+void fe_rush_result(int *defeated, int *total, int *cleared)
+{
+    *defeated = bossrush_defeated();
+    *total = bossrush_total();
+    *cleared = arc.cleared;
+}
+
 void fe_arcade_stop(void)
 {
     if (!arc.active) return;
     arc.active = 0;
+    if (arc.rush) bossrush_stop();
     cheats_dips = arc.dips; cheats_devmode = arc.devmode; cheats_start_mission = arc.start_mission;
     cheats_apply();
     cpu_turbo = arc.turbo;
@@ -473,12 +493,26 @@ static void arcade_frame(void)
     uint8_t s1 = ng.ram[0xFDB6], s2 = ng.ram[0xFDB7];
     int playing = s1 == 1 || s1 == 2 || s2 == 1 || s2 == 2;
     if (s1 == 1 || s2 == 1) arc.started = 1;
-    if (arc.started && playing) arc.frames++;
+    if (arc.started && playing && !arc.over) arc.frames++;
+    if (arc.rush && !arc.over) {
+        int r = bossrush_frame();
+        if (r == BR_NEXT) fe_notify(T("Next boss: %d/%d"), bossrush_defeated() + 1, bossrush_total());
+        if (r == BR_CLEARED) {                        /* the last boss fell: the ending follows */
+            arc.over = arc.cleared = 1;
+            if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 1)) fe_notify(T("New record!"));
+            menu_arcade_results();
+        }
+    }
     if (arc.started && !playing && !arc.over) {
         arc.over = 1;
-        int mission = game_profile.mission_now ? ng.ram[game_profile.mission_now & 0xFFFF] + 1 : 0;
-        if (mission > (int)game_profile.missions) mission = 0;
-        if (records_arcade(fe_score_p1(), mission)) fe_notify(T("New record!"));
+        if (arc.rush) {
+            if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 0)) fe_notify(T("New record!"));
+            bossrush_stop();
+        } else {
+            int mission = game_profile.mission_now ? ng.ram[game_profile.mission_now & 0xFFFF] + 1 : 0;
+            if (mission > (int)game_profile.missions) mission = 0;
+            if (records_arcade(fe_score_p1(), mission)) fe_notify(T("New record!"));
+        }
         menu_arcade_results();
     }
 }
@@ -934,7 +968,7 @@ int window_run(const Options *o)
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
-    int test_mouse = 0, test_bossbar = 0;
+    int test_mouse = 0, test_bossbar = 0, test_rush_run = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -958,10 +992,14 @@ int window_run(const Options *o)
            without a saved game), then a click on the Arcade card's up arrow (continues 3 -> 5) */
         test_mouse = !strcmp(extra, "mouse");
         if (!strncmp(extra, "mission", 7) && extra[7] >= '1' && extra[7] <= '8') test_mission = extra[7] - '0';
-        test_results = !strcmp(extra, "results");
+        test_results = !strcmp(extra, "results") || !strcmp(extra, "rushresults");
+        if (!strcmp(extra, "rushresults")) arc.rush = arc.cleared = 1;      /* the Boss Rush summary's layout */
         /* Arcade mode with no continues from frame 1300, no inputs: the image when the results
            page opens (or at the frame limit) */
         test_arcade_run = !strcmp(extra, "arcaderun");
+        /* Boss Rush from the Game modes page, no inputs (the image at the frame limit or when the
+           results page opens) */
+        test_rush_run = !strcmp(extra, "rushrun");
         test_video = !strcmp(extra, "video");
         if (test_video) test_menu = test_settings = 1;
     }
@@ -1044,6 +1082,15 @@ int window_run(const Options *o)
             menu_navigate(1);                               /* continues: 3 -> 0 */
             menu_navigate(4);                               /* Start */
         }
+        if (test_frame_count && test_rush_run && frames_shown == 1300) {
+            for (int i = fe_resume_available() ? 0 : 1; i < 2; i++) menu_navigate(1);
+            menu_navigate(4);                               /* Game modes */
+            menu_navigate(3);
+            menu_navigate(3);                               /* the Boss Rush card */
+            menu_navigate(4);
+        }
+        if (test_frame_count && test_rush_run && arc.over && frames_shown < test_frame_count - 2)
+            test_frame_count = frames_shown + 2;
         if (test_frame_count && test_arcade_run && arc.over && frames_shown < test_frame_count - 2)
             test_frame_count = frames_shown + 2;
         if (test_frame_count && test_rename) {              /* rename the same effect twice */
@@ -1155,9 +1202,11 @@ int window_run(const Options *o)
                 cheats_frame();
                 debug_frame();
                 rumble_frame();
-                int unlocked = progress_frame();
+                /* Boss Rush skips missions: no unlocks, no mission records */
+                int unlocked = arc.rush && arc.active ? 0 : progress_frame();
                 if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
                 bossbar_frame();
+                if (arc.rush && arc.active) records_invalidate();
                 RecordEvent rec;
                 if (records_frame(&rec) && (rec.new_time || rec.new_score)) {
                     char t[32];

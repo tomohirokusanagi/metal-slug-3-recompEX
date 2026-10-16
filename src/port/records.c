@@ -19,6 +19,8 @@
 static struct { uint32_t frames, score; int has; } best[MAX_MISSIONS];
 static uint32_t arcade_score;
 static int arcade_mission, arcade_has;
+static uint32_t rush_frames;
+static int rush_defeated;
 static char file[1100];
 
 /* the mission being timed */
@@ -53,6 +55,9 @@ void records_load(const char *path)
             best[m - 1].frames = a;
             best[m - 1].score = b;
             best[m - 1].has = 1;
+        } else if (sscanf(line, "rush=%u,%u", &a, &b) == 2) {
+            rush_frames = a;
+            rush_defeated = (int)b;
         } else if (sscanf(line, "arcade=%u,%u", &a, &b) == 2) {
             arcade_score = a;
             arcade_mission = (int)b;
@@ -71,6 +76,8 @@ static void save(void)
     for (int m = 0; m < MAX_MISSIONS; m++)
         if (best[m].has) fprintf(f, "mission%d=%u,%u\n", m + 1, (unsigned)best[m].frames, (unsigned)best[m].score);
     if (arcade_has) fprintf(f, "arcade=%u,%d\n", (unsigned)arcade_score, arcade_mission);
+    if (rush_defeated) fprintf(f, "; rush=best clear time in frames (0: none),most bosses defeated\nrush=%u,%d\n",
+                               (unsigned)rush_frames, rush_defeated);
     fclose(f);
 }
 
@@ -143,6 +150,19 @@ int records_arcade(uint32_t score, int mission)
     save();
     return better && score > 0;
 }
+
+int records_rush(int defeated, uint32_t frames, int cleared)
+{
+    if (!records_supported()) return 0;
+    int better = 0;
+    if (cleared && (!rush_frames || frames < rush_frames)) { rush_frames = frames; better = 1; }
+    if (defeated > rush_defeated) { rush_defeated = defeated; better |= !rush_frames; }
+    save();
+    return better;
+}
+
+uint32_t records_rush_frames(void) { return rush_frames; }
+int records_rush_defeated(void) { return rush_defeated; }
 
 uint32_t records_mission_frames(int m) { return m >= 1 && m <= MAX_MISSIONS ? best[m - 1].frames : 0; }
 uint32_t records_mission_score(int m) { return m >= 1 && m <= MAX_MISSIONS ? best[m - 1].score : 0; }

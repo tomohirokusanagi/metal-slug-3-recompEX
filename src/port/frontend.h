@@ -38,6 +38,10 @@ void fe_arcade_start(int continues);
 void fe_arcade_stop(void);
 int fe_arcade_active(void);
 void fe_arcade_result(uint32_t *score, uint64_t *frames, int *continues);
+/* Boss Rush (bossrush.c): Arcade mode's rules with one credit, from the first boss to the last. */
+void fe_rush_start(void);
+int fe_rush_mode(void);                  /* the current (or last) Arcade game is a Boss Rush */
+void fe_rush_result(int *defeated, int *total, int *cleared);
 /* Mission mode: a new game that starts at mission m (0-based). */
 void fe_mission_start(int m);
 /* Window size: s x 224 lines; the largest that fits the monitor. */

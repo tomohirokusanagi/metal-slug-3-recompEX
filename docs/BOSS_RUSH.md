@@ -8,7 +8,7 @@ stages, each one closed with a report:
 | 0 | How to reach every boss without playing the whole game | **Closed** (2026-10-16) |
 | 1 | Identify the bosses (object type, life, death) | **Closed** (2026-10-16) |
 | 2 | Boss health bar (optional overlay, reads RAM only) | **Closed** (2026-10-16) |
-| 3 | Boss Rush (internal start points, carried score / lives / weapon, summary, record) | |
+| 3 | Boss Rush (every boss in one game, summary, records) | **Closed** (2026-10-16) |
 
 ## Stage 0: the developer stage select
 
@@ -157,3 +157,33 @@ interrupted PC at every VBlank), `tools/mame/cycles.lua` traces against the port
   ends an execution slice (the sprite line timer, the screen's, the sound stream updates), the
   attosecond arithmetic and the CPU/screen phase left by the first-boot watchdog reset. Left open
   as its own task (CLAUDE.md).
+
+## Stage 3: Boss Rush
+
+`src/port/bossrush.c`, Game modes > Boss Rush (Metal Slug 3; the card is hidden without the
+profile's `rush` list). Arcade mode's rules (no saving, cheats, debug options, slowdown changes or
+fast-forward) with one credit: the game over ends the run.
+
+- **No save states:** the game itself goes from one boss to the next. The new game starts at the
+  first boss's section like Mission mode (`cheats_start_section_once` with the start mission).
+  A RAM write hook on the start bytes (`ng_hook_word`, `src/neogeo/bus.c`) sees the game ask
+  for another section when a boss section ends (any value written over the running section's
+  0xFF): the next boss's mission and section are written at once in its place, and the stage
+  start routine, which reads them in the same frame, loads that boss. Score, lives, bombs and
+  weapon carry over as between two missions.
+- **The run:** Mission 1's crab (record 4), Mission 2's two bosses (7), Mission 3's robot (3),
+  Mission 4's stone head (2), the fake final boss (Mission 5, 9) and the final boss (14): 7
+  bosses. After the last one nothing is changed: the game's ending follows and the summary opens
+  (bosses defeated, time, score, best time).
+- A first attempt redirected the stage start's reads with a forced read limited to its code;
+  the recompiled function covering it (`0xED10C`-`0xED8DC`) reports its entry or its resume point
+  as the PC, and it also holds another reader of the section byte (`0xED5D4`): the write hook
+  does not depend on the PC.
+- **Records:** `rush=<best clear time>,<most bosses defeated>` in `records.ini`; the card shows
+  the best time (or the most bosses), Extras > Records both. Mission unlocks and mission records
+  are not taken from a Boss Rush.
+- **Tests:** `mslug3_bossrush_full` (`PD_BOSSRUSH=1` prints the steps): with the "D kills every
+  enemy" dip and a bot that walks right, the seven bosses in a row and the run cleared at frame
+  15 917. Window checks: `rushrun` (from the Game modes page), `rushresults` (the summary).
+- Not against MAME: the jumps between bosses are the port's own change to the game (like the
+  cheats); each fight is the game's (stage 1).

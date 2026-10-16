@@ -14,6 +14,7 @@ changed, so every run against MAME still passes.
 | Fast boot | Settings > Game | On power-on and reset the BIOS boot (its green screen) runs unseen, silent and with no inputs, 120 frames per refresh, up to the game's first image (`boot_frames` in the profile: Metal Slug 3 frame 665, after the boot screen twice with a watchdog reset between them; Metal Slug X frame 304). The same frames as always, only not shown: the machine's state afterwards is the same as MAME's. A loaded state or "Continue" ends it. On by default (`fast_boot`) |
 | Records | Extras > Records; Mission mode; the Arcade card and results | `records.ini` (`src/port/records.c`): per mission the best time and the best score made in it, from the start of the game (or the previous mission's next-mission step, or Mission mode's jump: a step sooner than 3600 frames is that jump) to its own next-mission step; Arcade mode's best score and furthest mission. Only clean runs: no debug dips or developer mode, the original slowdown, no state loaded and no cheat used during the mission. Mission 5 too: its step goes to 5 when the final boss falls (`docs/BOSS_RUSH.md`). Metal Slug 3 only (Metal Slug X's profile has no mission or score address). Test `mslug3_records_missions`: the user's recording, Mission 1 in 14 481 frames (4:04.67, 128 430 points) and Mission 2 in 43 509 (12:15.12, 307 034) |
 | Boss health bar | Settings > Game | The life of bosses and big enemies from their first hit, drawn over the game from RAM (the game is not changed); BOSS for the known bosses. `docs/BOSS_RUSH.md`, stage 2 |
+| Boss Rush | Game modes | The seven bosses in a row in one game with Arcade mode's rules and one credit; the game itself carries score, lives and weapon from one boss to the next; summary and records (best time, most bosses). `docs/BOSS_RUSH.md`, stage 3 |
 
 ## Remastered menu
 
@@ -57,9 +58,5 @@ Other changes:
 
 Each one only when the user approves it.
 
-- **Boss Rush:** recommended with internal states generated on first use from a recording that
-  reaches every boss (only inputs in the repo), carrying score, lives and weapon across; "boss
-  defeated" comes from the health bar's work. The alternative, jumping with the game's own
-  mission mechanism, needs each level's script.
 - Low resolutions for CRTs, Discord Rich Presence (needs a
   Discord Application ID from the user), rewind, run-ahead, CRT shaders.
