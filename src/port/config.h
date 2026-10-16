@@ -42,6 +42,7 @@ typedef struct {
     int blood;                          /* 0 = as set in the service menu; 1 = always red */
     int language;                        /* LANG_* (lang.h): frontend language */
     int focus_pause;                     /* pause while the window is not active */
+    int fast_boot;                       /* run the BIOS boot unseen, as fast as possible */
     /* controls: [player][action] */
     SDL_Scancode key[2][ACT_COUNT];
     SDL_GamepadButton button[2][ACT_COUNT];

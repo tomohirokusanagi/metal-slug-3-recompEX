@@ -172,6 +172,8 @@ const GameProfile game_profile = {
     .logo_tm = 380,
     .logo_tm_tile = 0x309CAu,
     .logo_max_frames = 3000,
+    /* Fast boot: the BIOS boot screen, black, and the game's first image at frame 304. */
+    .boot_frames = 304,
 
     /* Debug dips: bit = the switch in the developers' "SET DEBUG DIP" menu. */
     .dips = {

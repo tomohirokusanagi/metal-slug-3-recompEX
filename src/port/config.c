@@ -52,6 +52,7 @@ void config_defaults(Config *c)
     c->vsync = 1;
     c->start_screen = 1;
     c->focus_pause = 1;
+    c->fast_boot = 1;
     static const SDL_Scancode t1[ACT_COUNT] = {
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
         SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_1, SDL_SCANCODE_5,
@@ -163,6 +164,7 @@ int config_load(Config *c, const char *path)
             else if (is_key(k, "start_screen", "pantalla_inicio")) c->start_screen = integer(v, 0, 1, c->start_screen);
             else if (is_key(k, "blood", "sangre")) c->blood = integer(v, 0, 1, c->blood);
             else if (!strcmp(k, "focus_pause")) c->focus_pause = integer(v, 0, 1, c->focus_pause);
+            else if (!strcmp(k, "fast_boot")) c->fast_boot = integer(v, 0, 1, c->fast_boot);
             else if (is_key(k, "language", "idioma"))
                 c->language = lookup(LANGUAGE_NAME, NULL, LANG_COUNT, v, c->language);
         } else if ((j = player_section(section, "keyboard")) >= 0 || (j = player_section(section, "teclado")) >= 0) {
@@ -209,6 +211,7 @@ int config_save(const Config *c, const char *path)
                "blood=%d\n", c->blood);
     fprintf(f, "; focus_pause: 1 = the game pauses while the window is not active\nfocus_pause=%d\n",
             c->focus_pause);
+    fprintf(f, "; fast_boot: 1 = the BIOS boot runs unseen and as fast as possible\nfast_boot=%d\n", c->fast_boot);
     fprintf(f, "; language: menu language, en (English) or es (Spanish)\nlanguage=%s\n",
             LANGUAGE_NAME[c->language]);
     for (int j = 0; j < 2; j++) {

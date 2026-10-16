@@ -82,6 +82,8 @@ typedef struct {
     uint32_t logo_tm;
     uint32_t logo_tm_tile;
     uint32_t logo_max_frames;
+    /* Fast boot: frames from power-on to the game's first image (the BIOS boot before it). */
+    uint32_t boot_frames;
     /* Start mission: the game keeps the mission and the section to start at in two bytes
        (start_mission, start_mission + 1); a new game sets both to 0 and loads the mission a moment
        later. missions = 0: not supported. */

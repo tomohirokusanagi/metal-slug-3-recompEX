@@ -203,6 +203,9 @@ const GameProfile game_profile = {
     .logo_tm = 72,
     .logo_tm_tile = 0x4173Bu,
     .logo_max_frames = 3000,
+    /* Fast boot: the BIOS boot screen twice (a watchdog reset between them), black, and the
+       game's first image at frame 665. */
+    .boot_frames = 665,
 
     /* Main loop: waits at 0x5CDC-0x5CE2 (cmpi.b #2,-$2BE8(a5): VBlanks since the last logic cycle)
      * and exits at 0x5CE4, storing that count at -$2BE5(a5) = 0x10541B: normally 2 (30 Hz), more

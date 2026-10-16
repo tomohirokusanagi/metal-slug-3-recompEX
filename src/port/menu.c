@@ -29,7 +29,7 @@ enum {
     OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_ARC_CONTINUES, OP_ARC_START,
     OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
-    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE,
+    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT,
     /* settings */
     OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS,
     OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
@@ -61,7 +61,7 @@ PAGE(P_PAUSE, "PAUSE", OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP
 PAGE(P_SETTINGS, "SETTINGS", OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS);
 PAGE(P_VIDEO, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES);
 PAGE(P_AUDIO, "AUDIO", OP_VOLUME, OP_RUMBLE);
-PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN, OP_FOCUS_PAUSE);
+PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
 PAGE(P_CONTROLS, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
 PAGE(P_EXTRAS, "EXTRAS", OP_CHEATS, OP_DEBUG_PAGE, OP_DEBUG, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
@@ -197,6 +197,7 @@ static const char *label_en(int op)
     case OP_INTEGER: return "Integer scale";
     case OP_WINDOW_SIZE: return "Window size";
     case OP_FOCUS_PAUSE: return "Pause when inactive";
+    case OP_FAST_BOOT: return "Fast boot";
     case OP_RESET: return "Reset the machine";
     default: return "?";
     }
@@ -261,6 +262,7 @@ static void value(int op, char *b, size_t n)
     case OP_DEBUG: snprintf(b, n, "%s", T(debug_enabled() ? "Yes" : "No")); break;
     case OP_INTEGER: snprintf(b, n, "%s", T(cfg.integer_scale ? "Yes" : "No")); break;
     case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
+    case OP_FAST_BOOT: snprintf(b, n, "%s", T(cfg.fast_boot ? "Yes" : "No")); break;
     case OP_WINDOW_SIZE: snprintf(b, n, "< x%d >", cfg.scale); break;
     case OP_ARC_CONTINUES:
         if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "< %s >", T("Infinite"));
@@ -340,6 +342,7 @@ static const char *help_en(int op)
     case OP_INTEGER: return "Sharpest pixels at any resolution (4K, 8K): black borders may appear";
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
+    case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
     default: return "";
     }
 }
@@ -420,6 +423,7 @@ static void do_action(int op, int d)
     case OP_ARC_START: if (!d) { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); } break;
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
+    case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
     case OP_WINDOW_SIZE: {
         int max = fe_max_window_scale();
         cfg.scale = d ? cycle(cfg.scale - 1, d, max) + 1 : cfg.scale % max + 1;

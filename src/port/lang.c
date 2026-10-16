@@ -38,6 +38,8 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"Integer scale", "Escalado entero"},
     {"Window size", "Tamano de ventana"},
     {"Pause when inactive", "Pausa al cambiar de ventana"},
+    {"Fast boot", "Arranque rapido"},
+    {"Skip the green boot screen: the boot runs unseen in an instant", "Sin la pantalla verde: el arranque corre oculto en un instante"},
     {"Infinite", "Infinitos"},
     {"Locked", "Bloqueada"},
     {"ARCADE", "ARCADE"},

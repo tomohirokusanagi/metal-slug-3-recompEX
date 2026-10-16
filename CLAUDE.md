@@ -258,6 +258,7 @@ Details in `docs/ROM_MAP.md`.
 - [ ] More recordings for Missions 3-5 (`grabar_partida.bat partidaN`, then
       `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
       their code runs interpreted until then (correct, not native).
+- [ ] Quality-of-life features approved later: list in `docs/QOL_FEATURES.md` ("Planned").
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).

@@ -74,6 +74,14 @@ static uint8_t latched[2][ACT_COUNT];
 static int play_frame = -1;                  /* "Play": frames since requested (-1 = no) */
 static uint64_t power_on_frame;               /* ng.frames at the last reset */
 #define READY_FRAMES 900                      /* from power-on to the attract mode (title ~680) */
+/* Fast boot: up to this frame the BIOS boot runs unseen, with no inputs and silent, as fast as
+   possible (the same frames as always: the machine's state afterwards does not change). */
+static uint64_t boot_until;
+static void boot_start(void)
+{
+    boot_until = cfg.fast_boot ? power_on_frame + game_profile.boot_frames : 0;
+}
+static int booting(void) { return ng.frames < boot_until; }
 
 void fe_notify(const char *fmt, ...)
 {
@@ -139,7 +147,7 @@ void fe_state_load(void)
     size_t size;
     void *d = SDL_LoadFile(r, &size);
     if (!d) { fe_notify(T("Slot %d is empty"), cfg.slot); return; }
-    if (ng_state_load(d, size) == 0) fe_notify(T("State loaded from slot %d"), cfg.slot);
+    if (ng_state_load(d, size) == 0) { boot_until = 0; fe_notify(T("State loaded from slot %d"), cfg.slot); }
     else fe_notify(T("Slot %d is from another port version"), cfg.slot);
     SDL_free(d);
 }
@@ -273,6 +281,7 @@ void fe_reset(void)
     memcpy(ng.sram, sram, sizeof sram);
     power_on_frame = ng.frames;
     play_frame = -1;
+    boot_start();
     fe_notify(T("Machine reset"));
 }
 
@@ -297,6 +306,7 @@ int fe_resume(void)
     void *d = SDL_LoadFile(r, &size);
     int ok = d && ng_state_load(d, size) == 0;
     SDL_free(d);
+    if (ok) boot_until = 0;
     if (!ok) fe_notify(T("Could not continue the last game"));
     return ok;
 }
@@ -761,6 +771,7 @@ int window_run(const Options *o)
     ng_audio_enabled = !o->no_audio;
     cpu_turbo = cfg.turbo;
     machine_start(o);
+    boot_start();
     debug_enable(cfg.debug);
     fe_apply_blood();
     cheats_devmode = cfg.devmode;
@@ -958,6 +969,15 @@ int window_run(const Options *o)
                    (keys[SDL_SCANCODE_TAB] || (pads[0] && SDL_GetGamepadAxis(pads[0], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000));
         if (fast) frames *= 4;
         if (unfocused) frames = 0;                    /* paused while the window is not active */
+        /* Fast boot: a slice per refresh (the window keeps answering), then the game as usual. */
+        int boot_slice = booting() && !sounds_open();
+        if (boot_slice) {
+            memset(ng.joy, 0, sizeof ng.joy);
+            memset(ng.system, 0, sizeof ng.system);
+            ng.test = 0x80;
+            for (int c = 0; c < 120 && booting(); c++) ng_run_frame();
+            frames = 0;
+        }
         for (int c = 0; c < frames; c++) {
             if (sounds_open()) {
                 sounds_frame();
@@ -990,7 +1010,7 @@ int window_run(const Options *o)
         } else if (audio) {
             SDL_SetAudioStreamFrequencyRatio(audio, 1.0f);
         }
-        if (audio && (fast || unfocused)) {
+        if (audio && (fast || unfocused || boot_slice)) {
             while (ng_audio_read(samples, 4096) > 0) {}   /* fast-forward is silent */
         } else if (audio) {
             uint32_t n = ng_audio_read(samples, 4096);
@@ -1013,7 +1033,7 @@ int window_run(const Options *o)
         SDL_GetRenderOutputSize(render, &w, &h);
         SDL_SetRenderDrawColor(render, 0, 0, 0, 255);
         SDL_RenderClear(render);
-        SDL_FRect game = draw_game(w, h);
+        SDL_FRect game = boot_slice ? target_rect(w, h) : draw_game(w, h);   /* the boot: black */
         debug_draw(render, game, w, h, cfg.turbo);
         if (sounds_open()) sounds_draw(render, w, h);
         else menu_draw(render, w, h);
