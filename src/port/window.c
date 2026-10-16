@@ -43,6 +43,7 @@
 #include "frontend.h"
 #include "progress.h"
 #include "records.h"
+#include "bossbar.h"
 #include "font.h"
 #include "ui_font.h"
 #include "lang.h"
@@ -152,6 +153,7 @@ void fe_state_load(void)
     if (ng_state_load(d, size) == 0) {
         boot_until = 0;
         records_invalidate();
+        bossbar_reset();
         fe_notify(T("State loaded from slot %d"), cfg.slot);
     }
     else fe_notify(T("Slot %d is from another port version"), cfg.slot);
@@ -289,6 +291,7 @@ void fe_reset(void)
     play_frame = -1;
     boot_start();
     records_reset_tracking();
+    bossbar_reset();
     fe_notify(T("Machine reset"));
 }
 
@@ -313,7 +316,7 @@ int fe_resume(void)
     void *d = SDL_LoadFile(r, &size);
     int ok = d && ng_state_load(d, size) == 0;
     SDL_free(d);
-    if (ok) { boot_until = 0; records_invalidate(); }
+    if (ok) { boot_until = 0; records_invalidate(); bossbar_reset(); }
     if (!ok) fe_notify(T("Could not continue the last game"));
     return ok;
 }
@@ -856,6 +859,13 @@ int window_run(const Options *o)
     cpu_turbo = cfg.turbo;
     machine_start(o);
     boot_start();
+    /* PD_LOAD_STATE=file (window checks): a state saved by the headless mode (PD_SAVE_STATE). */
+    if (getenv("PD_LOAD_STATE")) {
+        size_t size;
+        void *d = SDL_LoadFile(getenv("PD_LOAD_STATE"), &size);
+        if (d && ng_state_load(d, size) == 0) boot_until = 0;
+        SDL_free(d);
+    }
     debug_enable(cfg.debug);
     fe_apply_blood();
     cheats_devmode = cfg.devmode;
@@ -924,7 +934,7 @@ int window_run(const Options *o)
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
-    int test_mouse = 0;
+    int test_mouse = 0, test_bossbar = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -942,6 +952,8 @@ int window_run(const Options *o)
         if (!strcmp(extra, "missions")) test_start_item = 3;
         if (!strcmp(extra, "resume")) test_start_item = 0;
         if (!strcmp(extra, "system")) test_start_item = 4;
+        /* the health bar: the followed enemies count as hit (with PD_LOAD_STATE in a boss fight) */
+        test_bossbar = !strcmp(extra, "bossbar");
         /* the mouse: a move and a click on the start screen's "Game modes" (second option
            without a saved game), then a click on the Arcade card's up arrow (continues 3 -> 5) */
         test_mouse = !strcmp(extra, "mouse");
@@ -989,6 +1001,7 @@ int window_run(const Options *o)
             if (test_start_item == 4) { menu_navigate(9); }                      /* Video -> System */
         }
         if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
+        if (test_frame_count && test_bossbar && frames_shown == test_frame_count / 2) bossbar_test_engage();
         if (test_frame_count && test_mouse && (frames_shown == test_frame_count - 4 || frames_shown == test_frame_count - 2)) {
             int ww, wh;
             SDL_GetWindowSize(window, &ww, &wh);
@@ -1144,6 +1157,7 @@ int window_run(const Options *o)
                 rumble_frame();
                 int unlocked = progress_frame();
                 if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
+                bossbar_frame();
                 RecordEvent rec;
                 if (records_frame(&rec) && (rec.new_time || rec.new_score)) {
                     char t[32];
@@ -1190,6 +1204,7 @@ int window_run(const Options *o)
         SDL_SetRenderDrawColor(render, 0, 0, 0, 255);
         SDL_RenderClear(render);
         SDL_FRect game = boot_slice ? target_rect(w, h) : draw_game(w, h);   /* the boot: black */
+        if (cfg.boss_bar && !boot_slice) bossbar_draw(render, game);
         debug_draw(render, game, w, h, cfg.turbo);
         if (sounds_open()) sounds_draw(render, w, h);
         else menu_draw(render, w, h);

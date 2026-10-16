@@ -26,6 +26,7 @@
 #include "lang.h"
 #include "logo.h"
 #include "profile.h"
+#include "bossbar.h"
 #include "progress.h"
 #include "records.h"
 #include "sounds.h"
@@ -40,7 +41,7 @@ enum {
     /* records */
     OP_RECORDS, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
-    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT,
+    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR,
     /* settings */
     OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
     OP_VOLUME, OP_RUMBLE,
@@ -75,7 +76,7 @@ PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 /* Settings: one tab each. */
 PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES, OP_VSYNC);
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
-PAGE(P_GAME, L_LIST, 1, "GAME", OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
+PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
 PAGE(P_CONTROLS, L_LIST, 1, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
 PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
@@ -234,6 +235,7 @@ static const char *label_en(int op)
     case OP_WINDOW_SIZE: return "Window size";
     case OP_FOCUS_PAUSE: return "Pause when inactive";
     case OP_FAST_BOOT: return "Fast boot";
+    case OP_BOSS_BAR: return "Boss health bar";
     case OP_RESET: return "Reset the machine";
     default: return "?";
     }
@@ -317,6 +319,7 @@ static void value(int op, char *b, size_t n)
     case OP_INTEGER: snprintf(b, n, "%s", T(cfg.integer_scale ? "Yes" : "No")); break;
     case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
     case OP_FAST_BOOT: snprintf(b, n, "%s", T(cfg.fast_boot ? "Yes" : "No")); break;
+    case OP_BOSS_BAR: snprintf(b, n, "%s", T(cfg.boss_bar ? "Yes" : "No")); break;
     case OP_WINDOW_SIZE: snprintf(b, n, "x%d", cfg.scale); break;
     case OP_ARCADE:
         if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "%s", T("Infinite"));
@@ -422,6 +425,7 @@ static const char *help_en(int op)
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
     case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
+    case OP_BOSS_BAR: return "The life of bosses and big enemies, from their first hit (drawn over the game, the game is not changed)";
     case OP_RES_DONE: return "Back to the start screen";
     case OP_RECORDS: return "Best times and scores of each mission and of Arcade mode";
     case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST:
@@ -463,6 +467,7 @@ static int available(int op)
     case OP_RESUME: return fe_resume_available();
     case OP_MISSIONS: return progress_supported();
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
+    case OP_BOSS_BAR: return bossbar_supported();
     case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
     default:
         if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) return op - OP_MISSION_1 < (int)g->missions;
@@ -522,6 +527,7 @@ static void do_action(int op, int d)
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
+    case OP_BOSS_BAR: cfg.boss_bar = !cfg.boss_bar; break;
     case OP_WINDOW_SIZE: {
         int max = fe_max_window_scale();
         cfg.scale = d ? cycle(cfg.scale - 1, d, max) + 1 : cfg.scale % max + 1;

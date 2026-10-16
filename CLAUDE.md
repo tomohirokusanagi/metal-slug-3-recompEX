@@ -260,7 +260,8 @@ Details in `docs/ROM_MAP.md`.
       their code runs interpreted until then (correct, not native).
 - [ ] Quality-of-life features approved later: list in `docs/QOL_FEATURES.md` ("Planned").
 - [ ] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stages 0 and 1 closed (the bosses,
-      their life and death; jumps verified against MAME); stage 2 next, after the user's OK.
+      their life and death; jumps verified against MAME) and 2 closed (the health bar); stage 3
+      (Boss Rush) next.
 - [ ] **First real divergence from MAME in normal play:** the final boss's section (Mission 5,
       Rootmars) runs with slowdown and the VBlank interrupt, taken one instruction apart, changes a
       byte the logic reads (`0x10E929`): RAM differs from then on. Reproduction:

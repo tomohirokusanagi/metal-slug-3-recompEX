@@ -99,7 +99,7 @@ if(WIN32)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/ui_font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
-    port/progress.c port/records.c
+    port/progress.c port/records.c port/bossbar.c
     ${PROJECT_SOURCE_DIR}/external/fonts/black_ops_one.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_regular.c
     ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_semibold.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_bold.c)
 
@@ -389,9 +389,20 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
         set_tests_properties(mslug3_progress_unlocks PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_progress
                              ENVIRONMENT "PD_PROGRESS=${progress}"
                              PASS_REGULAR_EXPRESSION "mission 2 unlocked at frame 15407\nmission 3 unlocked at frame 58916")
+        set(boss ${PD_ANALYSIS}/boss_rush/stage1)
+        # Boss health bar (bossbar.c): the Mission 1 boss section, its life set to 10 at frame 3700;
+        # the bar follows the boss (not its part, which copies the life) to its death.
+        if(EXISTS "${boss}/bot_spray.txt")
+            add_test(NAME mslug3_bossbar_m1
+                     COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 5000 --script ${boss}/bot_spray.txt)
+            set_tests_properties(mslug3_bossbar_m1 PROPERTIES LABELS mslug3
+                ENVIRONMENT "PD_BOSSBAR=1;PD_DEVMODE=1;PD_DIPS=8008;PD_POKE=2400,10ED7A,0\;2400,10ED7B,4\;3700,10080A,0\;3700,10080B,A"
+                PASS_REGULAR_EXPRESSION "bossbar 3700: boss 1007BC 10/5000
+bossbar 3703: boss 1007BC 0/5000 dead"
+                FAIL_REGULAR_EXPRESSION "enemy")
+        endif()
         # Records: the last mission's step (4 -> 5 when the final boss falls), from the section before
         # the final boss with the "D kills every enemy" dip (not clean: debug options).
-        set(boss ${PD_ANALYSIS}/boss_rush/stage1)
         if(EXISTS "${boss}/bot_spray_d.txt")
             add_test(NAME mslug3_records_final_mission
                      COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 8000 --script ${boss}/bot_spray_d.txt)

@@ -24,6 +24,7 @@
 #include "cheats.h"
 #include "progress.h"
 #include "records.h"
+#include "bossbar.h"
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
@@ -678,6 +679,29 @@ int headless_run(const Options *o)
         if (progress_file) {
             int m = progress_frame();
             if (m) printf("mission %d unlocked at frame %llu\n", m, (unsigned long long)ng.frames - 1);
+        }
+        /* PD_SAVE_STATE=frame,file: the machine's state when that frame ends (window checks load
+           it with PD_LOAD_STATE). */
+        if (getenv("PD_SAVE_STATE")) {
+            unsigned long long at;
+            char path[1024];
+            if (sscanf(getenv("PD_SAVE_STATE"), "%llu,%1023[^\n]", &at, path) == 2 && ng.frames - 1 == at) {
+                size_t size;
+                uint8_t *st = ng_state_save(&size);
+                FILE *sf = st ? fopen(path, "wb") : NULL;
+                if (sf) { fwrite(st, 1, size, sf); fclose(sf); }
+                free(st);
+            }
+        }
+        /* PD_BOSSBAR=1: the health bar's changes (bossbar.c), printed with their frame. */
+        if (getenv("PD_BOSSBAR")) {
+            static char last[96];
+            bossbar_frame();
+            const char *s = bossbar_describe();
+            if (strcmp(s, last)) {
+                printf("bossbar %llu: %s\n", (unsigned long long)ng.frames - 1, s[0] ? s : "hidden");
+                snprintf(last, sizeof last, "%s", s);
+            }
         }
         RecordEvent rec;
         if (records_file && records_frame(&rec)) {

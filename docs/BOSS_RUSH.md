@@ -7,7 +7,7 @@ stages, each one closed with a report:
 |---|---|---|
 | 0 | How to reach every boss without playing the whole game | **Closed** (2026-10-16) |
 | 1 | Identify the bosses (object type, life, death) | **Closed** (2026-10-16) |
-| 2 | Boss health bar (optional overlay, reads RAM only) | |
+| 2 | Boss health bar (optional overlay, reads RAM only) | **Closed** (2026-10-16) |
 | 3 | Boss Rush (internal start points, carried score / lives / weapon, summary, record) | |
 
 ## Stage 0: the developer stage select
@@ -108,3 +108,23 @@ interrupt changes a byte the logic reads (`0x10E929` at VBlank 2804); RAM differ
 - **A boss section ends** when the game loads another one: the mission byte changes (Missions 1-4,
   the final boss) or the section record is set again (the fake final boss goes on to the next
   sections). That is Boss Rush's "boss defeated".
+
+## Stage 2: the health bar
+
+`src/port/bossbar.c`, Settings > Game > "Boss health bar" (on by default, `boss_bar`). It only reads
+RAM: the game is the same with it on or off.
+
+- After every emulated frame it walks the object list (game profile: `object_list`,
+  `object_life`, `object_dead`) and follows the "big enemies": a life from 1000 to 0x6FFF (more is
+  indestructible scenery). A part whose life equals its parent's is skipped (the parent is the
+  enemy).
+- The bar appears at the first hit (the life going down after the enemy has been followed for 30
+  frames: a part freed with its parent is not a fight), follows the one hit last, stays while it
+  lives and fades out 1.5 s after its death.
+- An object whose routine is in a known boss's code (`bosses` in the profile, with its full life:
+  right after loading a game the bar still knows the full life) is labelled BOSS / JEFE, any other
+  ENEMY / ENEMIGO. Drawn over the game image's bottom, in the menus' colors and fonts, with a
+  light trail of the damage just taken.
+- Tests: `mslug3_bossbar_m1` (`PD_BOSSBAR=1` prints the bar's changes): the Mission 1 boss from its
+  first hit to its death, never its part. Window check: `PD_SAVE_STATE=frame,file` (headless) and
+  `PD_LOAD_STATE=file` with `PD_WINDOW_TEST=120,file.png,bossbar`.

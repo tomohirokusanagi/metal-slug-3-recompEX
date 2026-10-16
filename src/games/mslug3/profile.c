@@ -89,6 +89,17 @@ static const ProfileWindow WINDOWS[] = {
     {0x0ED9F4, 0x0EDA0A},     /* the start mission setter (memory card continue: 0x87FE) */
 };
 
+/* The bosses' code (docs/BOSS_RUSH.md, stage 1): the routines seen in their objects, with room. */
+static const ProfileBoss BOSSES[] = {
+    {0x0A4F00u, 0x0A5700u, 5000},   /* Mission 1: giant hermit crab */
+    {0x0A7B00u, 0x0A8400u, 3000},   /* Mission 2: first boss (its controller and the part with the life) */
+    {0x0E1E00u, 0x0E2100u, 4000},   /* Mission 2: second boss */
+    {0x045100u, 0x045A00u, 6500},   /* Mission 3: giant robot */
+    {0x073A00u, 0x074000u, 5000},   /* Mission 4: stone head */
+    {0x0B6900u, 0x0B6C00u, 2500},   /* Mission 5: fake final boss */
+    {0x09F4C8u, 0x09F700u, 8000},   /* Mission 5: final boss's parts */
+};
+
 const GameProfile game_profile = {
     .title = "METAL SLUG 3",
     .subtitle = "",
@@ -113,6 +124,13 @@ const GameProfile game_profile = {
      * Player 1's score: 0x10ED18, 8 BCD digits (as shown on the HUD). */
     .mission_now = 0x10040Cu,
     .score_p1 = 0x10ED18u,
+    /* Boss health bar (docs/BOSS_RUSH.md, stage 1): every object's life at +0x4E, dead bit at
+       +0x5B (the damage routine 0x1A8B8); the bosses' code. */
+    .object_list = 0x10044Cu,
+    .object_life = 0x4E,
+    .object_dead = 0x5B,
+    .bosses = BOSSES,
+    .n_bosses = (int)(sizeof BOSSES / sizeof BOSSES[0]),
 
     /* Debug dips (word 0x10F000): only with the BIOS development mode (0x10FE80); the game copies
      * the mode to 0x10F002 ($7002(a5), 0x36B7C) and its pause code checks the copy. Forced for the
