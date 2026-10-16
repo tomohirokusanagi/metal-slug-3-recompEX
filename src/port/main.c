@@ -136,7 +136,9 @@ void machine_start(const Options *o)
 }
 
 /* PD_COMPARE_ROMS=OTHER (headless): loads another copy and checks that the runtime sees exactly
-   the same data (for example a MAME set against the PC release files). */
+   the same data (for example a MAME set against the PC release files). PD_COMPARE_KNOWN=a,b: parts
+   known to differ (fix_bios: the PC release's system fix differs from MAME's sfix.sfix in 28 bytes,
+   docs/ROM_MAP.md); they must differ, the rest must be identical. */
 static int compare_roms(const char *other)
 {
     NgRoms b;
@@ -152,10 +154,16 @@ static int compare_roms(const char *other)
     };
     int differ = a->p_size != b.p_size || a->n_tiles != b.n_tiles || a->adpcm_size != b.adpcm_size ||
                  a->fix_game_size != b.fix_game_size || a->z80_size != b.z80_size;
+    const char *known = getenv("PD_COMPARE_KNOWN") ? getenv("PD_COMPARE_KNOWN") : "";
     for (size_t i = 0; i < sizeof parts / sizeof parts[0] && !differ; i++) {
         int d = memcmp(parts[i].x, parts[i].y, parts[i].n) != 0;
-        printf("%-9s %s\n", parts[i].name, d ? "DIFFERENT" : "identical");
-        differ |= d;
+        int expected = 0;                            /* the name as a whole comma-separated item */
+        for (const char *k = known; *k; k += strcspn(k, ",") + (k[strcspn(k, ",")] == ',')) {
+            size_t n = strcspn(k, ",");
+            if (n == strlen(parts[i].name) && !strncmp(k, parts[i].name, n)) expected = 1;
+        }
+        printf("%-9s %s%s\n", parts[i].name, d ? "DIFFERENT" : "identical", expected ? " (known difference)" : "");
+        if (d != expected) differ = 1;
     }
     ng_roms_free(&b);
     return differ;
@@ -169,6 +177,12 @@ int main(int argc, char **argv)
 
     char folder[1024], error[1200];
     const char *base = SDL_GetBasePath();
+    if (getenv("PD_FIND_PLACES")) {            /* tests: where the window would look (find_game.c) */
+        static char places[16][1024];
+        int n = game_places(base ? base : "", places, 16);
+        for (int i = 0; i < n; i++) printf("place: %s\n", places[i]);
+        return 0;
+    }
     if (o.roms) snprintf(folder, sizeof folder, "%s", o.roms);
     else {
         snprintf(folder, sizeof folder, "%sgame", base ? base : "");

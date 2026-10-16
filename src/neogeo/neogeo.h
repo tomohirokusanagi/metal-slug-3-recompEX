@@ -52,8 +52,21 @@ typedef struct {
 } NgDotEmuFile;
 
 /* A cartridge file of the MAME set. Files of the same kind are joined in `index` order: P and V
- * concatenated, C in pairs (odd, even) per 16 MB of sprites. */
-enum { NG_MAME_P, NG_MAME_S, NG_MAME_M, NG_MAME_V, NG_MAME_C, NG_MAME_KINDS };
+ * concatenated, C in pairs (odd, even) per 16 MB of sprites. X: a chip's own ROM (NEO-SMA). */
+enum { NG_MAME_P, NG_MAME_S, NG_MAME_M, NG_MAME_V, NG_MAME_C, NG_MAME_X, NG_MAME_KINDS };
+
+/* Encrypted cartridges (Metal Slug 3: NEO-SMA program, CMC42 sprites with the fix in them): the
+ * game's own decryption of its MAME set into the PC release's layout (src/games/<id>/crypt.c). */
+typedef struct {
+    uint32_t program_size;
+    /* p: the P files joined; chip: the X file. out: program_size bytes. */
+    void (*program)(const uint8_t *p, uint32_t p_size, const uint8_t *chip, uint8_t *out);
+    /* image: the C files interleaved in pairs (odd file: even bytes); region: the decrypted
+       sprites in the same layout. */
+    void (*sprites)(const uint8_t *image, uint32_t size, uint8_t *region);
+    uint32_t fix_size;
+    void (*fix)(const uint8_t *region, uint8_t *s);    /* the fix layer, Neo Geo S format */
+} NgMameCrypt;
 typedef struct {
     int kind, index;
     const char *name;        /* MAME's name (for messages; files are matched by hash) */
@@ -72,6 +85,7 @@ typedef struct {
     const char *gog_p1_sha256;   /* first MB of the 68000 program (file byte order) */
     const NgMameFile *mame;  /* NULL: MAME sets of this game are not supported */
     int n_mame;
+    const NgMameCrypt *crypt;   /* NULL: the MAME set's files are plain */
     /* cartridge hardware */
     int cart;                /* NG_CART_* */
     int fix_bank;            /* NG_FIX_BANK_* */

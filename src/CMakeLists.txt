@@ -147,6 +147,23 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
     set_tests_properties(mslug3_roms_gog PROPERTIES ENVIRONMENT "PD_ROMS_INFO=1"
                          PASS_REGULAR_EXPRESSION "PC release files \\(DotEmu\\), GOG program, BIOS us\n"
                          LABELS mslug3)
+    # Phase 5: a MAME set (encrypted: NEO-SMA program, CMC42 sprites and fix; src/games/mslug3/crypt.c)
+    # loads the same bytes as the GOG copy, loose and zipped. The test set lives in
+    # PD_ANALYSIS/phase5/mameset (mslug3 + neogeo, never versioned). Known difference: the GOG
+    # system fix differs from MAME's sfix.sfix in 28 bytes (docs/ROM_MAP.md).
+    set(mameset ${PD_ANALYSIS}/phase5/mameset)
+    if(EXISTS "${mameset}/mslug3/256-pg1.p1")
+        add_test(NAME mslug3_roms_mame_folder COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 1 --no-audio)
+        set_tests_properties(mslug3_roms_mame_folder PROPERTIES LABELS mslug3
+                             ENVIRONMENT "PD_COMPARE_ROMS=${mameset};PD_COMPARE_KNOWN=fix_bios")
+        set(MS3_ZIPS ${CMAKE_CURRENT_BINARY_DIR}/mslug3_mame_zips)
+        add_test(NAME mslug3_roms_mame_zips_make
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/zip_set.py ${mameset} ${MS3_ZIPS} mslug3)
+        set_tests_properties(mslug3_roms_mame_zips_make PROPERTIES FIXTURES_SETUP mslug3_mame_zips LABELS mslug3)
+        add_test(NAME mslug3_roms_mame_zip COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 1 --no-audio)
+        set_tests_properties(mslug3_roms_mame_zip PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_mame_zips
+                             ENVIRONMENT "PD_COMPARE_ROMS=${MS3_ZIPS}/mslug3.zip;PD_COMPARE_KNOWN=fix_bios")
+    endif()
 
     # Scripted runs against MAME (tools/mame_run.py writes the references outside the repo):
     #   phase2/attract: power-on with empty NVRAM (the first boot ends with a watchdog reset), BIOS
@@ -397,6 +414,16 @@ if(EXISTS "${PD_MSX_ROMS}/mame/mslugx" AND EXISTS "${PD_MSX_ROMS}/mame/neogeo")
     set_tests_properties(roms_mame_zip PROPERTIES ENVIRONMENT "PD_COMPARE_ROMS=${ZIPS}/mslugx.zip"
                          FIXTURES_REQUIRED mame_zips)
 endif()
+
+# Phase 5 (Metal Slug 3): the game search finds a simulated Steam install in two libraries.
+foreach(id mslug3 mslugx)
+    if(TARGET ${id})
+        add_test(NAME ${id}_find_steam
+                 COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tests/loader/steam_layout.py
+                         $<TARGET_FILE:${id}> ${id} ${CMAKE_CURRENT_BINARY_DIR}/${id}_steam)
+        set_tests_properties(${id}_find_steam PROPERTIES LABELS ${id})
+    endif()
+endforeach()
 
 # Phase 5: a save state, loaded into a reset machine, reproduces RAM, image and audio.
 add_test(NAME savestate_roundtrip

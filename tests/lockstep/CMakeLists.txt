@@ -9,7 +9,11 @@ function(pd_lockstep id exe roms state prefix)
         message(STATUS "Lockstep ${id} disabled: the recompiled program is missing")
         return()
     endif()
-    add_executable(${exe} lockstep.c machine.c bus.c musashi_ref.c ${PROJECT_SOURCE_DIR}/src/games/${id}/game.c)
+    set(crypt)
+    if(EXISTS ${PROJECT_SOURCE_DIR}/src/games/${id}/crypt.c)       # the MAME set's decryption
+        set(crypt ${PROJECT_SOURCE_DIR}/src/games/${id}/crypt.c)
+    endif()
+    add_executable(${exe} lockstep.c machine.c bus.c musashi_ref.c ${PROJECT_SOURCE_DIR}/src/games/${id}/game.c ${crypt})
     target_include_directories(${exe} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src/cpu
                                ${PROJECT_SOURCE_DIR}/src/neogeo)
     target_link_libraries(${exe} PRIVATE recompiled_${id})

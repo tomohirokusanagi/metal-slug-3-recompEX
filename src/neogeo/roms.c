@@ -113,6 +113,8 @@ static int interesting(const char *base, uint32_t size)
 {
     size_t n = strlen(ng_game->id);
     if (!strncmp(base, ng_game->id, n) && base[n] == '_') return 1;
+    for (int k = 0; k < ng_game->n_mame; k++)                   /* the MAME set's sizes */
+        if (ng_game->mame[k].size == size) return 1;
     return size == 131072 || size == MB || size == 2 * MB || size == 4 * MB || size == 8 * MB;
 }
 
@@ -268,6 +270,44 @@ static void sprites_to_dotemu(const uint8_t *odd, const uint8_t *even, uint32_t 
     }
 }
 
+/* Encrypted sprites (ng_game->crypt): the C files interleaved in pairs, decrypted by the game's
+   own routine, then the fix layer taken from them and the sprites converted pair by pair. */
+static int crypt_sprites(const NgMameCrypt *crypt, uint8_t *const *c, const NgMameFile *const *chosen, int n,
+                         uint32_t total, NgRoms *r)
+{
+    uint8_t *image = malloc(total), *region = malloc(total), *s = malloc(crypt->fix_size);
+    uint32_t biggest = 0;
+    for (int i = 0; i < n; i++) if (chosen[i]->size > biggest) biggest = chosen[i]->size;
+    uint8_t *odd = malloc(biggest), *even = malloc(biggest);
+    int ok = image && region && s && odd && even;
+    if (ok) {
+        uint32_t at = 0;
+        for (int i = 0; i + 1 < n; i += 2) {
+            uint32_t size = chosen[i]->size;
+            for (uint32_t k = 0; k < size; k++) {
+                image[at + 2 * k] = c[i][k];
+                image[at + 2 * k + 1] = c[i + 1][k];
+            }
+            at += 2 * size;
+        }
+        crypt->sprites(image, total, region);
+        crypt->fix(region, s);
+        fix_to_dotemu(s, r->fix_game, crypt->fix_size);
+        at = 0;
+        for (int i = 0; i + 1 < n; i += 2) {
+            uint32_t size = chosen[i]->size;
+            for (uint32_t k = 0; k < size; k++) {
+                odd[k] = region[at + 2 * k];
+                even[k] = region[at + 2 * k + 1];
+            }
+            sprites_to_dotemu(odd, even, size, r->tiles + at);
+            at += 2 * size;
+        }
+    }
+    free(image); free(region); free(s); free(odd); free(even);
+    return ok;
+}
+
 static void describe(NgRoms *r, int format, int verified)
 {
     NgRomInfo *i = &r->info;
@@ -398,9 +438,10 @@ static int load_mame(NgRoms *r, Candidates *cs, char *error, int size)
         goto done;
     }
 
-    r->p_size = total[NG_MAME_P];
+    const NgMameCrypt *crypt = ng_game->crypt;
+    r->p_size = crypt ? crypt->program_size : total[NG_MAME_P];
     r->p = malloc(r->p_size);
-    r->fix_game_size = total[NG_MAME_S];
+    r->fix_game_size = crypt ? crypt->fix_size : total[NG_MAME_S];
     r->fix_game = malloc(r->fix_game_size);
     r->fix_bios = malloc(131072);
     r->n_tiles = total[NG_MAME_C] / 128;
@@ -417,10 +458,16 @@ static int load_mame(NgRoms *r, Candidates *cs, char *error, int size)
         goto done;
     }
     uint32_t at = 0;
+    uint8_t *joined = crypt ? malloc(total[NG_MAME_P]) : r->p;
+    if (!joined) { set_error(error, size, "Out of memory"); ng_roms_free(r); goto done; }
     for (int i = 0; i < count[NG_MAME_P]; i++) {
         uint32_t n = mame_entry(chosen[NG_MAME_P][i], NG_MAME_P, i)->size;
-        memcpy(r->p + at, part[NG_MAME_P][i], n);
+        memcpy(joined + at, part[NG_MAME_P][i], n);
         at += n;
+    }
+    if (crypt) {
+        crypt->program(joined, total[NG_MAME_P], part[NG_MAME_X][0], r->p);
+        free(joined);
     }
     at = 0;
     for (int i = 0; i < count[NG_MAME_S]; i++) {
@@ -428,8 +475,13 @@ static int load_mame(NgRoms *r, Candidates *cs, char *error, int size)
         at += chosen[NG_MAME_S][i]->size;
     }
     fix_to_dotemu(sys[S_SFIX], r->fix_bios, 131072);
+    if (crypt && !crypt_sprites(crypt, part[NG_MAME_C], chosen[NG_MAME_C], count[NG_MAME_C], total[NG_MAME_C], r)) {
+        set_error(error, size, "Out of memory");
+        ng_roms_free(r);
+        goto done;
+    }
     at = 0;
-    for (int i = 0; i + 1 < count[NG_MAME_C]; i += 2) {
+    for (int i = 0; !crypt && i + 1 < count[NG_MAME_C]; i += 2) {
         uint32_t n = chosen[NG_MAME_C][i]->size;
         sprites_to_dotemu(part[NG_MAME_C][i], part[NG_MAME_C][i + 1], n, r->tiles + at);
         at += 2 * n;
