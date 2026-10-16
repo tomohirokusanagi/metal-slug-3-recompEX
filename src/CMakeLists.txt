@@ -175,11 +175,16 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
     #   phase4/missions/mission2-5 (Phase 4): the same, starting at another mission (<run>_poke.txt:
     #     PD_POKE writes the start mission during the soldier select, as the game's memory card
     #     continue does);
-    #   phase4/debug/* (Phase 4): the same with the developer mode and debug dips (<run>_env.txt).
+    #   phase4/debug/* (Phase 4): the same with the developer mode and debug dips (<run>_env.txt);
+    #   boss_rush/stage1/boss_* (docs/BOSS_RUSH.md): the same started at each boss section (the
+    #     mission and section bytes written during the soldier select), invincible. Not the final
+    #     boss's section (boss_m5b): the first real divergence from MAME, still open (CLAUDE.md).
     # Each run: RAM, palette and image (verify_mission.py) and, with mame_run.py --wav, the audio
     # sample for sample (verify_audio.py).
     file(GLOB mission_runs ${PD_ANALYSIS}/phase4/missions/mission*_fingerprints.txt
-                           ${PD_ANALYSIS}/phase4/debug/*_fingerprints.txt)
+                           ${PD_ANALYSIS}/phase4/debug/*_fingerprints.txt
+                           ${PD_ANALYSIS}/boss_rush/stage1/boss_m[1-4]_fingerprints.txt
+                           ${PD_ANALYSIS}/boss_rush/stage1/boss_m5a_fingerprints.txt)
     set(runs ${PD_ANALYSIS}/phase2/attract ${PD_ANALYSIS}/phase2/start)
     foreach(fp ${mission_runs})
         string(REGEX REPLACE "_fingerprints\\.txt$" "" base "${fp}")
@@ -200,6 +205,7 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
             if(EXISTS "${base}_poke.txt")
                 file(READ "${base}_poke.txt" poke)
                 string(STRIP "${poke}" poke)
+                string(REPLACE ";" "\;" poke "${poke}")     # several writes: kept in one variable
                 set(env "PD_POKE=${poke}")
             endif()
             if(EXISTS "${base}_env.txt")                  # PD_DEVMODE, PD_DIPS... (mame_run.py)
@@ -383,6 +389,16 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
         set_tests_properties(mslug3_progress_unlocks PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_progress
                              ENVIRONMENT "PD_PROGRESS=${progress}"
                              PASS_REGULAR_EXPRESSION "mission 2 unlocked at frame 15407\nmission 3 unlocked at frame 58916")
+        # Records: the last mission's step (4 -> 5 when the final boss falls), from the section before
+        # the final boss with the "D kills every enemy" dip (not clean: debug options).
+        set(boss ${PD_ANALYSIS}/boss_rush/stage1)
+        if(EXISTS "${boss}/bot_spray_d.txt")
+            add_test(NAME mslug3_records_final_mission
+                     COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 8000 --script ${boss}/bot_spray_d.txt)
+            set_tests_properties(mslug3_records_final_mission PROPERTIES LABELS mslug3
+                ENVIRONMENT "PD_RECORDS=${CMAKE_CURRENT_BINARY_DIR}/mslug3_records_final.ini;PD_RECORDS_MIN_FRAMES=600;PD_DEVMODE=1;PD_DIPS=8009;PD_POKE=2400,10ED7A,4\\;2400,10ED7B,D"
+                PASS_REGULAR_EXPRESSION "mission 5 completed at frame 5295: 2654 frames")
+        endif()
         # Records (records.c): the same recording, Mission 1 from the start of the game and
         # Mission 2 from the next-mission step, both clean.
         set(records ${CMAKE_CURRENT_BINARY_DIR}/mslug3_records.ini)

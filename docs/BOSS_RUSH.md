@@ -6,7 +6,7 @@ stages, each one closed with a report:
 | Stage | Content | Status |
 |---|---|---|
 | 0 | How to reach every boss without playing the whole game | **Closed** (2026-10-16) |
-| 1 | Identify the bosses (object type, life, death) | |
+| 1 | Identify the bosses (object type, life, death) | **Closed** (2026-10-16) |
 | 2 | Boss health bar (optional overlay, reads RAM only) | |
 | 3 | Boss Rush (internal start points, carried score / lives / weapon, summary, record) | |
 
@@ -35,7 +35,7 @@ each a list of records ended by a zero word (two zero words between groups):
 
 | Mission | Row record | Name in the table | What loads |
 |---|---|---|---|
-| 1 | 5 | `1-1 デバッグ フネ ノ テマエ` (debug: in front of the ship), area `0x0E00`, X `0x0800` | the ship, the giant hermit crab boss |
+| 1 | 5 | `1-1 アジア マル カラ モドル` (back from the Asia Maru), area `0x0E04` | the ship, the giant hermit crab boss |
 | 2 | 8 | `デバッグ 2ボス` (debug: boss 2), area `0x0E10`, X `0x1310` | the boss arena |
 | 3 | 4 | `1-4 ボス メン` (boss section), area `0x0E28` | the giant robot boss |
 | 4 | 3 / 17 | `1-3 ボス メン (オチテクル / ノボッテクル)` (falls / climbs), area `0x0E40` | the stone head boss (the two routes) |
@@ -44,5 +44,67 @@ each a list of records ended by a zero word (two zero words between groups):
 
 Script: `analysis\boss_rush\stage0` (outside the repo): `PD_DEVMODE=1 PD_DIPS=8000
 PD_CHEAT=3300,devmenu,0,0` and an input script (down per mission row, right per record, A).
-Stage 1 will replace the menu with the variables it sets, so Boss Rush does not need the
-developer mode.
+
+## Stage 1: the bosses
+
+### Starting at a section without the menu
+
+The stage start (`0xED10C`) reads the mission at `0x10ED7A` (the start mission of Phase 4) and the
+record within the mission's group at `0x10ED7B` (`0xECE1A` picks the group from the table at
+`0xECE2C`, `0xECE78` walks to the record; an index past the group's end falls back to 0). Writing
+both bytes during the soldier select starts the game at that section: no developer mode. The
+record is 0-based (the menu's record n is n - 1):
+
+| Boss | Mission byte | Record | Section |
+|---|---|---|---|
+| Mission 1: giant hermit crab | 0 | 4 | back from the Asia Maru |
+| Mission 2: first and second boss | 1 | 7 | debug: boss 2 |
+| Mission 3: giant robot | 2 | 3 | boss section |
+| Mission 4: stone head | 3 | 2 | boss section (falls); record 16 is the climbing route, from the desert |
+| Mission 5: fake final boss | 4 | 9 | fake last boss |
+| Mission 5: final boss | 4 | 14 | Rootmars battle |
+
+**Against MAME** (`analysis\boss_rush\stage1`, `verify_bosses.py`): a scripted start with a bot,
+invincible (`PD_DIPS=8000`), the two bytes written at frame 2400 (`PD_POKE`): Missions 1-4 and the
+fake final boss identical in RAM, image and audio, apart from VBlanks where the interrupt is taken
+one instruction apart (checked byte by byte: only the stack, `0x10F200`-`0x10F2FF`; known lists).
+Tests `mslug3_boss_m*_vs_mame` and `_audio_vs_mame`. (`PD_POKE` values are hex: record 14 is `E`.)
+
+**The final boss's section diverges from MAME** (`boss_m5b`): the game runs with slowdown there,
+the VBlank interrupt lands inside the game logic one instruction apart from MAME, and here the
+interrupt changes a byte the logic reads (`0x10E929` at VBlank 2804); RAM differs from then on,
+18 of 8996 images. It is the first real divergence in normal play: a CPU timing matter (the
+68000's cycles against MAME's core), open in CLAUDE.md, not a Boss Rush one.
+
+### Life, damage and death (all objects)
+
+- Objects are 0xC0 bytes in the list headed at `0x10044C`: `+0` the current routine, `+4` / `+8`
+  the links, `+0xC` the parent (the list head for a top-level object), **`+0x4E` the life**
+  (word), **`+0x5B` bit 7 dead**.
+- The damage routine (`0x1A8B8`) subtracts the shot's damage from `+0x4E`; at 0 or below it sets
+  the dead bit and the life to 0. Parts copy their parent's life and dead bit every frame
+  (`0x5B576`). A pistol shot takes 10 and gives 100 points.
+- Objects with a huge life (`0x7FFF`, `0xFFF6`) are indestructible scenery or parts.
+
+| Boss | Life | Object (in the stage 1 runs) | Code |
+|---|---|---|---|
+| Mission 1: giant hermit crab | 5000 | top level, `+0x50` = `0x000A64A4` | `0xA4F88`-`0xA55DE` |
+| Mission 2: first boss | 3000 | part of a controller object (`0xA7BBE`) | `0xA7C54`-`0xA8326` |
+| Mission 2: second boss | 4000 | top level, `+0x50` = `0x000E2E6A` | `0xE1E72`-`0xE2030` |
+| Mission 3: giant robot | 6500 | top level, `+0x50` = `0x00048AB0` | `0x451DC`-`0x45xxx` |
+| Mission 4: stone head | 5000 | top level, `+0x50` = `0x000759FE` | `0x73A6C`-`0x73F56` |
+| Mission 5: fake final boss | 2500 | top level, `+0x50` = `0x000B79AC` | `0xB69AA`-`0xB69E0` |
+| Mission 5: final boss | 8000 per part | parts that die and come back (`0x9F4C8`-`0x9F5C8`; a dead part sets its parent's dead bit, `0x9F5F0`) | `0x9EDEC` (parent) |
+
+- **Death** (giant hermit crab, life set to 10 with `PD_POKE`): the dead bit at the killing shot,
+  the defeat animation, "MISSION 1 COMPLETE", the object freed ~950 frames later, the mission
+  byte from 0 to 1 (`0x10040C`) and Mission 2.
+- **Mission 2** has two bosses in a row: the first one's defeat brings the second (also in the
+  user's recording: 3000 at frame 49 732, 4000 at 53 764, the mission complete at 58 916).
+- **The end of the game:** with the "D kills every enemy" dip the final boss falls, the mission
+  byte goes from 4 to 5 (the last mission's step), then the ending's sections (group 6, "MISSION
+  ALL OVER"), the credits and "THE END". Records now time Mission 5 too (`records.c`; test
+  `mslug3_records_final_mission`).
+- **A boss section ends** when the game loads another one: the mission byte changes (Missions 1-4,
+  the final boss) or the section record is set again (the fake final boss goes on to the next
+  sections). That is Boss Rush's "boss defeated".

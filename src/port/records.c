@@ -2,6 +2,7 @@
 #include "records.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cheats.h"
@@ -105,7 +106,11 @@ int records_frame(RecordEvent *e)
     }
     if (now == cur) return 0;
     uint64_t frames = ng.frames - start_frame;
-    if (now != cur + 1 || now >= (int)game_profile.missions || frames < MIN_MISSION_FRAMES) {
+    /* The last mission's step goes to `missions` (Metal Slug 3: 4 -> 5 when the final boss falls,
+       then the ending; docs/BOSS_RUSH.md); the attract mode's demo uses other values (8). */
+    /* PD_RECORDS_MIN_FRAMES (tests): a shorter minimum, to time a mission started near its end. */
+    uint64_t min = getenv("PD_RECORDS_MIN_FRAMES") ? strtoull(getenv("PD_RECORDS_MIN_FRAMES"), NULL, 10) : MIN_MISSION_FRAMES;
+    if (now != cur + 1 || now > (int)game_profile.missions || frames < min) {
         if (now < (int)game_profile.missions) begin(now);             /* Mission mode's jump */
         else cur = -1;
         return 0;
@@ -123,7 +128,8 @@ int records_frame(RecordEvent *e)
         best[cur].has = 1;
         save();
     }
-    begin(now);
+    if (now < (int)game_profile.missions) begin(now);
+    else cur = -1;                                                    /* the ending */
     return 1;
 }
 

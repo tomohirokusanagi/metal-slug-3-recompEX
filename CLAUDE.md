@@ -259,8 +259,13 @@ Details in `docs/ROM_MAP.md`.
       `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
       their code runs interpreted until then (correct, not native).
 - [ ] Quality-of-life features approved later: list in `docs/QOL_FEATURES.md` ("Planned").
-- [ ] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stage 0 closed (the developer stage
-      select reaches every boss); stage 1 next, after the user's OK.
+- [ ] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stages 0 and 1 closed (the bosses,
+      their life and death; jumps verified against MAME); stage 2 next, after the user's OK.
+- [ ] **First real divergence from MAME in normal play:** the final boss's section (Mission 5,
+      Rootmars) runs with slowdown and the VBlank interrupt, taken one instruction apart, changes a
+      byte the logic reads (`0x10E929`): RAM differs from then on. Reproduction:
+      `analysis\boss_rush\stage1\boss_m5b*` (`docs/BOSS_RUSH.md`). The 68000's cycle timing
+      against MAME's core.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
