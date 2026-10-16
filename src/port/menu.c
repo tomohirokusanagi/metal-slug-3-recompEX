@@ -1,10 +1,15 @@
-/* Port menus (Phase 6C).
+/* Port menus, "remaster" style (the design approved by the user: docs/QOL_FEATURES.md).
  *
  * Stacked pages; each page is a list of options (enum OP_*). An option can open another page,
- * run an action or change a value (left / right). Text uses the game's own font (font.c) over
- * the darkened game:
- *   - Start: the game's demo keeps running in the background, without receiving input;
- *   - Pause: the game is stopped.
+ * run an action or change a value (left / right). Four layouts:
+ *   - L_HOME: the start screen (the game's demo keeps running behind, without input) and the
+ *     pause (the game is stopped): the list on the left, a detail panel on the right;
+ *   - L_LIST: settings (as tabs), extras, cheats, debug, saves and the Arcade results: rows with
+ *     their values and the selected option's help on the right;
+ *   - L_MODES: the game modes as cards (left / right moves, up / down changes the continues);
+ *   - L_MISSIONS: Mission mode, one card per mission.
+ * Everything is drawn on a virtual canvas 720 units tall (at least 960 wide) fitted to the
+ * window, with the menu fonts (ui_font.c), so it stays sharp at any resolution.
  */
 #include "menu.h"
 
@@ -21,18 +26,18 @@
 #include "profile.h"
 #include "progress.h"
 #include "sounds.h"
+#include "ui_font.h"
 
 enum {
     OP_PLAY, OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_BACK_TO_START,
-    OP_QUIT,
+    OP_QUIT, OP_MODES, OP_SAVES,
     /* start screen modes */
-    OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_ARC_CONTINUES, OP_ARC_START,
+    OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH,
     OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
     OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT,
     /* settings */
-    OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS,
-    OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
+    OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
     OP_VOLUME, OP_RUMBLE,
     OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN,
     OP_CONTROLS1, OP_CONTROLS2,
@@ -45,35 +50,43 @@ enum {
     OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER, OP_PA_POINT, OP_PAUSE_ANY,
 };
 
-typedef struct { const char *title; const int *op; int n; } Page;
+enum { L_HOME, L_LIST, L_MODES, L_MISSIONS };
 
-#define PAGE(name, title, ...) \
+typedef struct { const char *title; const int *op; int n; int layout; int tabs; } Page;
+
+#define PAGE(name, layout, tabs, title, ...) \
     static const int name##_op[] = {__VA_ARGS__}; \
-    static const Page name = {title, name##_op, (int)(sizeof name##_op / sizeof(int))}
+    static const Page name = {title, name##_op, (int)(sizeof name##_op / sizeof(int)), layout, tabs}
 
-PAGE(P_START, "", OP_RESUME, OP_PLAY, OP_ARCADE, OP_MISSIONS, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_QUIT);
-PAGE(P_ARCADE, "ARCADE", OP_ARC_CONTINUES, OP_ARC_START);
-PAGE(P_MISSIONS, "MISSIONS", OP_MISSION_1, OP_MISSION_1 + 1, OP_MISSION_1 + 2, OP_MISSION_1 + 3, OP_MISSION_1 + 4,
-     OP_MISSION_1 + 5, OP_MISSION_1 + 6, OP_MISSION_1 + 7);
-PAGE(P_RESULTS, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE);
-PAGE(P_PAUSE, "PAUSE", OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS,
-     OP_BACK_TO_START, OP_QUIT);
-PAGE(P_SETTINGS, "SETTINGS", OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS);
-PAGE(P_VIDEO, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES);
-PAGE(P_AUDIO, "AUDIO", OP_VOLUME, OP_RUMBLE);
-PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
-PAGE(P_CONTROLS, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
-PAGE(P_EXTRAS, "EXTRAS", OP_CHEATS, OP_DEBUG_PAGE, OP_DEBUG, OP_SERVICE, OP_RESET);
-PAGE(P_CHEATS, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
-     OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS);
-PAGE(P_DEBUG, "DEBUG", OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER,
+PAGE(P_START, L_HOME, 0, "", OP_RESUME, OP_PLAY, OP_MODES, OP_LOAD, OP_SETTINGS, OP_EXTRAS, OP_QUIT);
+PAGE(P_PAUSE, L_HOME, 0, "PAUSE", OP_CONTINUE, OP_SAVES, OP_SETTINGS, OP_EXTRAS, OP_BACK_TO_START, OP_QUIT);
+PAGE(P_MODES, L_MODES, 0, "GAME MODES", OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH);
+PAGE(P_MISSIONS, L_MISSIONS, 0, "MISSION MODE", OP_MISSION_1, OP_MISSION_1 + 1, OP_MISSION_1 + 2, OP_MISSION_1 + 3,
+     OP_MISSION_1 + 4, OP_MISSION_1 + 5, OP_MISSION_1 + 6, OP_MISSION_1 + 7);
+PAGE(P_RESULTS, L_LIST, 0, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE);
+PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
+/* Settings: one tab each. */
+PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES, OP_VSYNC);
+PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
+PAGE(P_GAME, L_LIST, 1, "GAME", OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
+PAGE(P_CONTROLS, L_LIST, 1, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
+PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
+PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
+PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
+     OP_SOLDIER, OP_FORM, OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS);
+PAGE(P_DEBUG, L_LIST, 0, "DEBUG", OP_DEBUG, OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER,
      OP_PA_POINT, OP_PAUSE_ANY);
+
+static const Page *const SETTINGS_TABS[] = {&P_VIDEO, &P_AUDIO, &P_GAME, &P_CONTROLS, &P_SYSTEM};
+#define N_TABS ((int)(sizeof SETTINGS_TABS / sizeof SETTINGS_TABS[0]))
+static int last_tab;
 
 /* Cheat selections (session only). */
 static int cheat_player, cheat_weapon = 5, cheat_lives = 9, cheat_vehicle;
 /* Arcade mode continues: 0, 3, 5 or infinite. */
 static const int ARC_CONTINUES[4] = {0, 3, 5, -1};
 static int arc_choice = 1;
+static int gamepad_hints;
 
 /* The selected player's form in the profile's list; any other form (normal with a weapon, a
    suit) shows as the first one, normal. */
@@ -106,6 +119,7 @@ void menu_arcade_results(void) { open_page(&P_RESULTS); }
 void menu_pause(void) { open_page(&P_PAUSE); }
 int menu_open(void) { return m.level >= 0; }
 int menu_game_runs(void) { return m.level >= 0 && m.stack[0] == &P_START; }
+void menu_set_gamepad(int on) { gamepad_hints = on; }
 
 static void close_menu(void)
 {
@@ -127,6 +141,13 @@ static void go_back(void)
     else if (m.stack[0] == &P_PAUSE) close_menu();    /* on the start screen, Esc does nothing */
 }
 
+static int tab_of(const Page *p)
+{
+    for (int i = 0; i < N_TABS; i++)
+        if (SETTINGS_TABS[i] == p) return i;
+    return -1;
+}
+
 /* ------------------------------------------------------------------ texts */
 /* Texts are written in English; label() and help() translate them (lang.c). */
 static const char *label_en(int op)
@@ -142,10 +163,8 @@ static const char *label_en(int op)
     case OP_EXTRAS: return "Extras";
     case OP_BACK_TO_START: return "Back to start screen";
     case OP_QUIT: return "Quit";
-    case OP_VIDEO: return "Video";
-    case OP_AUDIO: return "Audio";
-    case OP_GAME: return "Game";
-    case OP_CONTROLS: return "Controls";
+    case OP_MODES: return "Game modes";
+    case OP_SAVES: return "Saves";
     case OP_FULLSCREEN: return "Fullscreen";
     case OP_VSYNC: return "V-sync";
     case OP_ASPECT: return "Aspect";
@@ -186,10 +205,9 @@ static const char *label_en(int op)
     case OP_PAUSE_ANY: return "Pause anywhere";
     case OP_SERVICE: return "Service menu";
     case OP_RESUME: return "Continue";
-    case OP_ARCADE: return "Arcade mode";
-    case OP_MISSIONS: return "Mission mode";
-    case OP_ARC_CONTINUES: return "Continues";
-    case OP_ARC_START: return "Start";
+    case OP_ARCADE: return "Arcade";
+    case OP_MISSIONS: return "Mission";
+    case OP_BOSS_RUSH: return "Boss Rush";
     case OP_RES_SCORE: return "Score";
     case OP_RES_TIME: return "Time";
     case OP_RES_CONT: return "Continues used";
@@ -232,6 +250,20 @@ static uint16_t dip_of(int op)
     }
 }
 
+static int submenu(int op)
+{
+    return op == OP_SETTINGS || op == OP_EXTRAS || op == OP_CHEATS || op == OP_DEBUG_PAGE || op == OP_MODES ||
+           op == OP_SAVES || op == OP_SOUNDS || op == OP_CONTROLS1 || op == OP_CONTROLS2;
+}
+
+static int is_result(int op) { return op >= OP_RES_SCORE && op <= OP_RES_CONT; }
+
+static void time_text(uint64_t frames, char *b, size_t n)
+{
+    unsigned s = (unsigned)(frames * 10000 / 591856);       /* 59.1856 frames per second */
+    snprintf(b, n, "%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60);
+}
+
 /* Value on the right (empty if the option has no value). */
 static void value(int op, char *b, size_t n)
 {
@@ -239,10 +271,10 @@ static void value(int op, char *b, size_t n)
     static const char *const FILTER[FILTER_COUNT] = {"Sharp", "Smooth", "Pixel"};
     static const char *const AUTO[AUTO_COUNT] = {"Off", "Own button", "On fire"};
     static const char *const SPEED[AUTO_SPEEDS] = {"10/s", "7.5/s", "5/s"};
-    static const char *const LANGUAGE[LANG_COUNT] = {"English", "Espanol"};   /* never translated */
+    static const char *const LANGUAGE[LANG_COUNT] = {"English", "Español"};   /* never translated */
     b[0] = 0;
     switch (op) {
-    case OP_SAVE: case OP_LOAD: snprintf(b, n, T("< Slot %d >"), cfg.slot); break;
+    case OP_SAVE: case OP_LOAD: snprintf(b, n, T("Slot %d"), cfg.slot); break;
     case OP_LANGUAGE: snprintf(b, n, "%s", LANGUAGE[cfg.language]); break;
     case OP_FULLSCREEN: snprintf(b, n, "%s", T(cfg.fullscreen ? "Yes" : "No")); break;
     case OP_VSYNC: snprintf(b, n, "%s", T(cfg.vsync ? "Yes" : "No")); break;
@@ -263,47 +295,39 @@ static void value(int op, char *b, size_t n)
     case OP_INTEGER: snprintf(b, n, "%s", T(cfg.integer_scale ? "Yes" : "No")); break;
     case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
     case OP_FAST_BOOT: snprintf(b, n, "%s", T(cfg.fast_boot ? "Yes" : "No")); break;
-    case OP_WINDOW_SIZE: snprintf(b, n, "< x%d >", cfg.scale); break;
-    case OP_ARC_CONTINUES:
-        if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "< %s >", T("Infinite"));
-        else snprintf(b, n, "< %d >", ARC_CONTINUES[arc_choice]);
+    case OP_WINDOW_SIZE: snprintf(b, n, "x%d", cfg.scale); break;
+    case OP_ARCADE:
+        if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "%s", T("Infinite"));
+        else snprintf(b, n, "%d", ARC_CONTINUES[arc_choice]);
         break;
     case OP_RES_SCORE: case OP_RES_TIME: case OP_RES_CONT: {
         uint32_t score;
         uint64_t frames;
         int used;
         fe_arcade_result(&score, &frames, &used);
-        unsigned s = (unsigned)(frames * 10000 / 591856);       /* 59.1856 frames per second */
         if (op == OP_RES_SCORE) snprintf(b, n, "%u", (unsigned)score);
-        else if (op == OP_RES_TIME) snprintf(b, n, "%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60);
+        else if (op == OP_RES_TIME) time_text(frames, b, n);
         else snprintf(b, n, "%d", used);
         break;
     }
     case OP_START_MISSION: {
         char mission[32];
         snprintf(mission, sizeof mission, T("Mission %d"), cheats_start_mission + 1);
-        snprintf(b, n, "< %s >", cheats_start_mission ? mission : T("Normal"));
+        snprintf(b, n, "%s", cheats_start_mission ? mission : T("Normal"));
         break;
     }
-    case OP_CHEAT_PLAYER: snprintf(b, n, "< %d >", cheat_player + 1); break;
+    case OP_CHEAT_PLAYER: snprintf(b, n, "%d", cheat_player + 1); break;
     case OP_GIVE_WEAPON: snprintf(b, n, "%s", T(cheats_weapon_name(cheat_weapon))); break;
-    case OP_LIVES: snprintf(b, n, "< %d >", cheat_lives); break;
+    case OP_LIVES: snprintf(b, n, "%d", cheat_lives); break;
     case OP_VEHICLE: snprintf(b, n, "%s", T(game_profile.vehicles[cheat_vehicle].name)); break;
-    case OP_SOLDIER: snprintf(b, n, "< %s >", CHEATS_SOLDIER_NAME[cheats_soldier(cheat_player)]); break;
-    case OP_FORM: snprintf(b, n, "< %s >", T(game_profile.forms[form_index()].name)); break;
+    case OP_SOLDIER: snprintf(b, n, "%s", CHEATS_SOLDIER_NAME[cheats_soldier(cheat_player)]); break;
+    case OP_FORM: snprintf(b, n, "%s", T(game_profile.forms[form_index()].name)); break;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
         snprintf(b, n, "%s", T((cheats_dips & dip_of(op)) == dip_of(op) ? "Yes" : "No"));
         break;
     case OP_DEVMODE: snprintf(b, n, "%s", T(cfg.devmode ? "Yes" : "No")); break;
-    case OP_SETTINGS: case OP_EXTRAS: case OP_VIDEO: case OP_AUDIO: case OP_GAME: case OP_CONTROLS:
-    case OP_CHEATS: case OP_DEBUG_PAGE:
-        snprintf(b, n, ">");
-        break;
-    default:
-        if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST && op - OP_MISSION_1 >= progress_unlocked())
-            snprintf(b, n, "%s", T("Locked"));
-        break;
+    default: break;
     }
 }
 
@@ -311,17 +335,34 @@ static const char *help_en(int op)
 {
     switch (op) {
     case OP_LANGUAGE: return "Language / Idioma";            /* both: findable in either language */
+    case OP_PLAY: return "A new game from the beginning";
+    case OP_CONTINUE: return "Back to the game";
+    case OP_MODES: return "Arcade, Mission mode and more";
+    case OP_LOAD: return "Load a saved game; </> choose the slot";
+    case OP_SAVES: return "Save or load the game in one of nine slots";
+    case OP_SAVE: return "Saves the game in this slot; </> choose the slot";
+    case OP_SETTINGS: return "Video, audio, game, controls and system";
+    case OP_EXTRAS: return "Music and sounds, cheats, debug, service menu";
+    case OP_BACK_TO_START: return "Ends this game and goes back to the start screen";
+    case OP_QUIT: return "Closes the game";
     case OP_TURBO: return "Original: slows down with many sprites, like the arcade";
     case OP_ASPECT: return "4:3 like the original monitor, or square pixels";
     case OP_VSYNC: return "No tearing; at 60 Hz the game runs 1.4% faster";
     case OP_BLOOD: return "Original: as set in the service menu (BLOOD, off in the US)";
-    case OP_FILTER: return "Sharp: even pixels without blurry edges";
+    case OP_FILTER: return "Sharp: even pixels without blurry edges. Smooth: a softer image. Pixel: no filter";
+    case OP_SCANLINES: return "Dark lines between the rows, like a CRT monitor";
+    case OP_FULLSCREEN: return "Also with F11 or Alt+Enter";
+    case OP_VOLUME: return "Music and effects";
+    case OP_RUMBLE: return "Gamepad vibration with explosions and hits";
     case OP_AUTO1: case OP_AUTO2: return "Own button: B / G on the keyboard, RB on the gamepad";
+    case OP_AUTO_SPEED: return "Shots per second of the autofire";
+    case OP_CONTROLS1: case OP_CONTROLS2: return "Choose the key and the gamepad button of each action";
     case OP_SERVICE: return "BIOS menu: difficulty, lives, time (also with F2)";
     case OP_SOUNDS: return "Listen to the music, voices and effects of the game";
     case OP_DEBUG: return "68000 load, slowdown, sprites, palette, RAM";
     case OP_CHEATS: return "Weapons, bombs, lives, invincibility";
     case OP_DEBUG_PAGE: return "The developers' own debug switches and hidden menu";
+    case OP_RESET: return "Like switching the machine off and on";
     case OP_GIVE_WEAPON:
         return game_profile.item_type ? "</>: choose, Enter/A: its item appears in front of you"
                                       : "</>: choose, Enter/A: give it (during a mission)";
@@ -336,13 +377,14 @@ static const char *help_en(int op)
     case OP_CPU_METER: return "The screen darkens while the 68000 is busy";
     case OP_START_SCREEN: return "Show this menu when the game opens";
     case OP_RESUME: return "Back to the game you left when you quit";
-    case OP_ARCADE: return "A whole game like the arcade: no saving, cheats or fast-forward";
-    case OP_MISSIONS: return "Start at a mission; each one unlocks the next";
-    case OP_ARC_CONTINUES: return "Each coin (5) after the first one is a continue";
+    case OP_ARCADE: return "The whole game like the original machine. No saving or cheats.";
+    case OP_MISSIONS: return "Start at any mission you have already reached.";
+    case OP_BOSS_RUSH: return "Every boss in a row, with your score and your weapon.";
     case OP_INTEGER: return "Sharpest pixels at any resolution (4K, 8K): black borders may appear";
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
     case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
+    case OP_RES_DONE: return "Back to the start screen";
     default: return "";
     }
 }
@@ -365,17 +407,17 @@ static int available(int op)
     case OP_FORM: return g->n_forms > 1;
     case OP_INVINCIBLE: case OP_INF_BOMBS: case OP_INF_AMMO: case OP_D_KILLS:
     case OP_BOXES: case OP_INFO: case OP_GROUND: case OP_CPU_METER: case OP_PA_POINT: case OP_PAUSE_ANY:
-        return g->dips_word != 0 && dip_of(op) != 0;
-    case OP_DEVMODE: return g->devmode_word != 0;
-    case OP_DEV_MENU: return g->devmode_word != 0 && g->dev_menu;
+        return profile_supported() && g->dips_word != 0 && dip_of(op) != 0;
+    case OP_DEVMODE: return profile_supported() && g->devmode_word != 0;
+    case OP_DEV_MENU: return profile_supported() && g->devmode_word != 0 && g->dev_menu;
     case OP_BLOOD: return g->blood_word != 0;
     case OP_CHEATS: { int o[32]; return !fe_arcade_active() && page_ops(&P_CHEATS, o) > 0; }
-    case OP_SAVE: case OP_LOAD: case OP_DEBUG: case OP_TURBO: case OP_SERVICE: case OP_RESET:
+    case OP_SAVES: case OP_SAVE: case OP_LOAD: case OP_DEBUG: case OP_TURBO: case OP_SERVICE: case OP_RESET:
+    case OP_DEBUG_PAGE:
         return !fe_arcade_active();
     case OP_RESUME: return fe_resume_available();
     case OP_MISSIONS: return progress_supported();
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
-    case OP_DEBUG_PAGE: { int o[32]; return !fe_arcade_active() && page_ops(&P_DEBUG, o) > 0; }
     default:
         if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) return op - OP_MISSION_1 < (int)g->missions;
         return 1;
@@ -412,15 +454,19 @@ static void do_action(int op, int d)
             else fe_state_load();
         }
         break;
-    case OP_SETTINGS: if (!d) push_page(&P_SETTINGS); break;
+    case OP_SETTINGS: if (!d) push_page(SETTINGS_TABS[last_tab]); break;
     case OP_SOUNDS: if (!d) sounds_show(); break;
     case OP_EXTRAS: if (!d) push_page(&P_EXTRAS); break;
+    case OP_MODES: if (!d) push_page(&P_MODES); break;
+    case OP_SAVES: if (!d) push_page(&P_SAVES); break;
     case OP_BACK_TO_START: case OP_RES_DONE: if (!d) { fe_arcade_stop(); fe_reset(); menu_start(); } break;
     case OP_RESUME: if (!d && fe_resume()) close_menu(); break;
-    case OP_ARCADE: if (!d) push_page(&P_ARCADE); break;
+    case OP_ARCADE:
+        if (d) arc_choice = cycle(arc_choice, d, 4);
+        else { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); }
+        break;
     case OP_MISSIONS: if (!d) push_page(&P_MISSIONS); break;
-    case OP_ARC_CONTINUES: arc_choice = cycle(arc_choice, d ? d : 1, 4); break;
-    case OP_ARC_START: if (!d) { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); } break;
+    case OP_BOSS_RUSH: if (!d) fe_notify(T("Coming soon")); break;
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
@@ -431,10 +477,6 @@ static void do_action(int op, int d)
         break;
     }
     case OP_QUIT: if (!d) fe_quit(); break;
-    case OP_VIDEO: if (!d) push_page(&P_VIDEO); break;
-    case OP_AUDIO: if (!d) push_page(&P_AUDIO); break;
-    case OP_GAME: if (!d) push_page(&P_GAME); break;
-    case OP_CONTROLS: if (!d) push_page(&P_CONTROLS); break;
     case OP_LANGUAGE: cfg.language = cycle(cfg.language, d ? d : 1, LANG_COUNT); lang_set(cfg.language); break;
     case OP_FULLSCREEN: cfg.fullscreen = !cfg.fullscreen; fe_apply_video(); break;
     case OP_VSYNC: cfg.vsync = !cfg.vsync; fe_apply_video(); break;
@@ -457,11 +499,12 @@ static void do_action(int op, int d)
         if (!d) { m.remap_player = op - OP_CONTROLS1; m.remap_action = 0; }
         break;
     case OP_DEBUG: debug_enable(!debug_enabled()); cfg.debug = debug_enabled(); break;
-    case OP_CHEATS: case OP_DEBUG_PAGE:
+    case OP_CHEATS:
         if (d) break;
         if (!profile_supported()) fe_notify(T("Unrecognized game version: cheats and debug are off"));
-        else push_page(op == OP_CHEATS ? &P_CHEATS : &P_DEBUG);
+        else push_page(&P_CHEATS);
         break;
+    case OP_DEBUG_PAGE: if (!d) push_page(&P_DEBUG); break;
     case OP_START_MISSION: cheats_start_mission = cycle(cheats_start_mission, d ? d : 1, (int)game_profile.missions); break;
     case OP_CHEAT_PLAYER: cheat_player = !cheat_player; break;
     case OP_GIVE_WEAPON:
@@ -517,9 +560,33 @@ static void do_action(int op, int d)
 void menu_navigate(int t)
 {
     if (m.level < 0) return;
-    int op[32], n = page_ops(m.stack[m.level], op);
+    const Page *p = m.stack[m.level];
+    int op[32], n = page_ops(p, op);
     int *s = &m.sel[m.level];
     if (*s >= n) *s = 0;
+    int tab = tab_of(p);
+    if (t == 9 || t == 10) {                      /* LB / RB: the settings tabs, else left / right */
+        if (tab < 0) { t = t == 9 ? 2 : 3; }
+        else {
+            last_tab = cycle(tab, t == 9 ? -1 : 1, N_TABS);
+            m.stack[m.level] = SETTINGS_TABS[last_tab];
+            *s = 0;
+            return;
+        }
+    }
+    if (!n && t != 5) return;
+    if (p->layout == L_MODES || p->layout == L_MISSIONS) {
+        /* cards side by side: left / right moves, up / down changes the card's value */
+        switch (t) {
+        case 2: *s = cycle(*s, -1, n); break;
+        case 3: *s = cycle(*s, 1, n); break;
+        case 0: do_action(op[*s], 1); break;
+        case 1: do_action(op[*s], -1); break;
+        case 4: do_action(op[*s], 0); break;
+        default: go_back(); break;
+        }
+        return;
+    }
     switch (t) {
     case 0: *s = cycle(*s, -1, n); break;
     case 1: *s = cycle(*s, 1, n); break;
@@ -555,87 +622,576 @@ void menu_capture_button(SDL_GamepadButton b)
     remap_next();
 }
 
-/* ------------------------------------------------------------------ drawing */
+/* ------------------------------------------------------------------ drawing: primitives */
+/* The palette: gunmetal ground, bone text, amber accent. */
+#define C_GROUND 0x0E1012u
+#define C_PANEL 0x161A1Du
+#define C_PANEL_DIM 0x121518u
+#define C_INSET 0x101315u
+#define C_LINE 0x2E353Cu
+#define C_ROW_LINE 0x1E2327u
+#define C_TEXT 0xECE6D8u
+#define C_BODY 0xC9C3B6u
+#define C_MUTED 0x9AA3A8u
+#define C_DIM 0x8A9298u
+#define C_ACCENT 0xF2A900u
+#define C_BAR 0x0A0C0Du
+#define C_DONE 0x9CCB6Bu
+
+static SDL_Renderer *R;
+static float VW, VH;                          /* the virtual canvas */
+
+static SDL_Color col(uint32_t c, int a) { return (SDL_Color){(Uint8)(c >> 16), (Uint8)(c >> 8), (Uint8)c, (Uint8)a}; }
+
+static void fill(float x, float y, float w, float h, uint32_t c, int a)
+{
+    SDL_SetRenderDrawColor(R, (Uint8)(c >> 16), (Uint8)(c >> 8), (Uint8)c, (Uint8)a);
+    SDL_FRect f = {x, y, w, h};
+    SDL_RenderFillRect(R, &f);
+}
+
+static void outline(float x, float y, float w, float h, float t, uint32_t c)
+{
+    fill(x, y, w, t, c, 255);
+    fill(x, y + h - t, w, t, c, 255);
+    fill(x, y + t, t, h - 2 * t, c, 255);
+    fill(x + w - t, y + t, t, h - 2 * t, c, 255);
+}
+
+/* A convex polygon of 3 or 4 points. */
+static void poly(const float *xy, int n, uint32_t c, int a)
+{
+    SDL_FColor fc = {(c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f, a / 255.0f};
+    SDL_Vertex v[4];
+    for (int i = 0; i < n; i++) v[i] = (SDL_Vertex){{xy[2 * i], xy[2 * i + 1]}, fc, {0, 0}};
+    static const int idx[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(R, NULL, v, n, idx, n == 4 ? 6 : 3);
+}
+
+/* Triangle pointing right (dir 0), up (1) or down (2), centred on (x, y). */
+static void triangle(float x, float y, float s, int dir, uint32_t c)
+{
+    float h = s / 2;
+    float p[6];
+    if (dir == 0) { float q[6] = {x - h * 0.8f, y - h, x + h * 0.9f, y, x - h * 0.8f, y + h}; memcpy(p, q, sizeof p); }
+    else if (dir == 1) { float q[6] = {x - h, y + h * 0.7f, x, y - h * 0.8f, x + h, y + h * 0.7f}; memcpy(p, q, sizeof p); }
+    else { float q[6] = {x - h, y - h * 0.7f, x + h, y - h * 0.7f, x, y + h * 0.8f}; memcpy(p, q, sizeof p); }
+    poly(p, 3, c, 255);
+}
+
+/* Warning stripes (135 degrees) in a vertical band. */
+static void hazard(float x, float y0, float w, float y1)
+{
+    fill(x, y0, w, y1 - y0, C_GROUND, 255);
+    for (float y = y0 - w; y < y1; y += 20) {
+        float a = SDL_max(y, y0), b = SDL_min(y + 10, y1);
+        if (b <= a) continue;
+        /* the stripe at the left edge spans [y, y + 10]; it rises by w across the band */
+        float p[8] = {x, a, x, b, x + w, SDL_max(b - w, y0), x + w, SDL_max(a - w, y0)};
+        poly(p, 4, C_ACCENT, 255);
+    }
+}
+
+static void lock_icon(float cx, float cy, float s, uint32_t c)
+{
+    float bw = s * 0.62f, bh = s * 0.46f, t = SDL_max(1.5f, s * 0.09f);
+    fill(cx - bw / 2, cy - bh / 2 + s * 0.12f, bw, bh, c, 255);
+    float sw = bw * 0.62f, sh = s * 0.36f;
+    outline(cx - sw / 2, cy - bh / 2 + s * 0.12f - sh + t, sw, sh, t, c);
+}
+
+static float text(int font, float size, float sp, float x, float y, uint32_t c, const char *s)
+{
+    return ui_text(R, font, size, sp, x, y, col(c, 255), s);
+}
+
+static float text_r(int font, float size, float sp, float right, float y, uint32_t c, const char *s)
+{
+    return ui_text_right(R, font, size, sp, right, y, col(c, 255), s);
+}
+
+static float text_c(int font, float size, float sp, float cx, float y, uint32_t c, const char *s)
+{
+    return ui_text_centered(R, font, size, sp, cx, y, col(c, 255), s);
+}
+
+/* The size (at most `size`) at which the text fits in `w`. */
+static float fit(int font, float size, float sp, const char *s, float w)
+{
+    float tw = ui_text_width(font, size, sp, s);
+    return tw > w && tw > 0 ? size * w / tw : size;
+}
+
+static const char *up(const char *s)
+{
+    static char b[4][256];
+    static int i;
+    i = (i + 1) & 3;
+    return font_upper(s, b[i], sizeof b[i]);
+}
+
+/* Text wrapped to `w`; returns the height used. */
+static float wrap(int font, float size, float x, float y, float w, float lh, uint32_t c, const char *s)
+{
+    char line[256] = "";
+    float top = y;
+    while (*s) {
+        while (*s == ' ') s++;
+        const char *e = s;
+        while (*e && *e != ' ') e++;
+        char word[128];
+        size_t n = (size_t)(e - s) < sizeof word - 1 ? (size_t)(e - s) : sizeof word - 1;
+        memcpy(word, s, n);
+        word[n] = 0;
+        char trial[256];
+        snprintf(trial, sizeof trial, "%s%s%s", line, line[0] ? " " : "", word);
+        if (line[0] && ui_text_width(font, size, 0, trial) > w) {
+            text(font, size, 0, x, y + lh / 2, c, line);
+            y += lh;
+            snprintf(line, sizeof line, "%s", word);
+        } else {
+            snprintf(line, sizeof line, "%s", trial);
+        }
+        s = e;
+    }
+    if (line[0]) { text(font, size, 0, x, y + lh / 2, c, line); y += lh; }
+    return y - top;
+}
+
+/* ------------------------------------------------------------------ drawing: shared parts */
+typedef struct { const char *pad, *key, *what; } Hint;
+
+/* A key or button in the hints: a circle for the face buttons, a key cap for the rest. */
+static float keycap(float x, float y, const char *s)
+{
+    if (!strcmp(s, "^v")) {                       /* up / down */
+        fill(x, y - 13, 34, 26, C_TEXT, 255);
+        triangle(x + 11, y, 10, 1, C_GROUND);
+        triangle(x + 23, y, 10, 2, C_GROUND);
+        return 34;
+    }
+    float w = ui_text_width(UI_BOLD, 14, 0, s);
+    if (strlen(s) == 1) {
+        float rr = 13;
+        SDL_FColor fc = {0xEC / 255.0f, 0xE6 / 255.0f, 0xD8 / 255.0f, 1};
+        SDL_Vertex v[18];
+        int idx[48];
+        v[0] = (SDL_Vertex){{x + rr, y}, fc, {0, 0}};
+        for (int i = 0; i < 16; i++) {
+            float a = i * 6.2831853f / 16;
+            v[i + 1] = (SDL_Vertex){{x + rr + SDL_cosf(a) * rr, y + SDL_sinf(a) * rr}, fc, {0, 0}};
+            idx[3 * i] = 0;
+            idx[3 * i + 1] = i + 1;
+            idx[3 * i + 2] = (i + 1) % 16 + 1;
+        }
+        SDL_RenderGeometry(R, NULL, v, 17, idx, 48);
+        text_c(UI_BOLD, 14, 0, x + rr, y, C_GROUND, s);
+        return 2 * rr;
+    }
+    fill(x, y - 13, w + 16, 26, C_TEXT, 255);
+    text(UI_BOLD, 14, 0, x + 8, y, C_GROUND, s);
+    return w + 16;
+}
+
+static void footer(const Hint *h, int n)
+{
+    float y = VH - 56;
+    fill(0, y, VW, 56, C_BAR, 255);
+    fill(0, y, VW, 2, C_ACCENT, 255);
+    float x = 40, mid = y + 29;
+    for (int i = 0; i < n; i++) {
+        x += keycap(x, mid, gamepad_hints ? h[i].pad : h[i].key) + 8;
+        x += text(UI_SEMIBOLD, 15, 0.5f, x, mid, C_TEXT, T(h[i].what)) + 28;
+    }
+    char b[128];
+    snprintf(b, sizeof b, "%s", up(game_profile.title ? game_profile.title : ""));
+    text_r(UI_SEMIBOLD, 14, 1, VW - 40, mid, C_MUTED, b);
+}
+
+static void page_header(const char *title, const char *crumb)
+{
+    text(UI_STENCIL, 44, 2, 64, 70, C_TEXT, up(T(title)));
+    if (crumb) text_r(UI_SEMIBOLD, 14, 2, VW - 64, 74, C_MUTED, crumb);
+}
+
+/* The detail panel: the option's name and its help. */
+static float help_panel(float x, float y, float w, int op)
+{
+    const char *h = help(op);
+    float pad = 18;
+    /* measure, then draw */
+    float body = 0;
+    {
+        char line[256] = "";
+        int lines = 0;
+        const char *s = h;
+        while (*s) {
+            while (*s == ' ') s++;
+            const char *e = s;
+            while (*e && *e != ' ') e++;
+            char trial[256];
+            snprintf(trial, sizeof trial, "%s%s%.*s", line, line[0] ? " " : "", (int)(e - s), s);
+            if (line[0] && ui_text_width(UI_REGULAR, 17, 0, trial) > w - 2 * pad) {
+                lines++;
+                snprintf(line, sizeof line, "%.*s", (int)(e - s), s);
+            } else {
+                snprintf(line, sizeof line, "%s", trial);
+            }
+            s = e;
+        }
+        if (line[0]) lines++;
+        body = lines * 25.0f;
+    }
+    float hgt = 52 + (body ? body + 14 : 0);
+    fill(x, y, w, hgt, C_PANEL, 235);
+    outline(x, y, w, hgt, 1, C_LINE);
+    const char *name = up(label(op));
+    text(UI_STENCIL, fit(UI_STENCIL, 20, 1, name, w - 2 * pad), 1, x + pad, y + 26, C_ACCENT, name);
+    if (body) {
+        fill(x, y + 50, w, 1, C_LINE, 255);
+        wrap(UI_REGULAR, 17, x + pad, y + 60, w - 2 * pad, 25, C_BODY, h);
+    }
+    return hgt;
+}
+
+/* Value with the arrows of a changeable option. */
+static void row_value(float right, float y, int selected, int op, uint32_t c, float size)
+{
+    char b[128];
+    value(op, b, sizeof b);
+    if (submenu(op)) {
+        triangle(right - 6, y, 10, 0, c);
+        return;
+    }
+    if (!b[0]) return;
+    if (selected && !is_result(op)) {
+        float w = ui_text_width(UI_BOLD, size, 0, b);
+        text_r(UI_BOLD, size, 0, right - 22, y, c, b);
+        text(UI_BOLD, size, 0, right - 14, y, c, "›");
+        text(UI_BOLD, size, 0, right - 22 - w - 16, y, c, "‹");
+    } else {
+        text_r(UI_BOLD, size, 0, right, y, c, b);
+    }
+}
+
+/* ------------------------------------------------------------------ drawing: layouts */
+static int sel_op(const int *ops, int n) { return n ? ops[m.sel[m.level] < n ? m.sel[m.level] : 0] : -1; }
+
+static void draw_home(const Page *p)
+{
+    int ops[32], n = page_ops(p, ops);
+    if (m.sel[m.level] >= n) m.sel[m.level] = 0;
+    int pause = p == &P_PAUSE, cur = sel_op(ops, n);
+    float list_x = 64, list_w = 400, top = 236;
+    if (pause) {
+        float pw = SDL_max(500, VW * 0.4f);
+        fill(0, 0, pw, VH - 56, C_BAR, 240);
+        fill(pw - 2, 0, 2, VH - 56, C_ACCENT, 255);
+        text(UI_STENCIL, 52, 3, 64, 86, C_ACCENT, up(T("PAUSE")));
+        char b[96];
+        int mission = fe_mission_now();
+        if (mission) snprintf(b, sizeof b, T("MISSION %d · PLAYER 1"), mission);
+        else snprintf(b, sizeof b, "%s", game_profile.title ? game_profile.title : "");
+        text(UI_SEMIBOLD, 15, 2, 64, 128, C_MUTED, up(b));
+        top = 176;
+    } else {
+        hazard(0, 0, 12, VH - 56);
+        SDL_Texture *logo = logo_texture();
+        if (logo) {
+            float lw, lh;
+            SDL_GetTextureSize(logo, &lw, &lh);
+            float e = SDL_min(400 / lw, 160 / lh);
+            SDL_FRect d = {64, 40 + (160 - lh * e) / 2, lw * e, lh * e};
+            SDL_RenderTexture(R, logo, NULL, &d);
+        } else {
+            text(UI_STENCIL, 46, 2, 64, 100, C_TEXT, up(game_profile.title ? game_profile.title : ""));
+            if (game_profile.subtitle) text(UI_SEMIBOLD, 15, 2, 66, 146, C_MUTED, up(game_profile.subtitle));
+        }
+    }
+    /* the list */
+    float y = top;
+    for (int i = 0; i < n; i++) {
+        int op = ops[i], s = i == m.sel[m.level];
+        float h = s ? 50 : 46;
+        if (s) {
+            float q[8] = {list_x, y, list_x + list_w, y, list_x + list_w - 16, y + h, list_x, y + h};
+            poly(q, 4, C_ACCENT, 255);
+            triangle(list_x + 26, y + h / 2, 14, 0, C_GROUND);
+            text(UI_BOLD, 22, 2, list_x + 46, y + h / 2, C_GROUND, up(label(op)));
+            char b[64];
+            value(op, b, sizeof b);
+            if (b[0]) {
+                text_r(UI_BOLD, 17, 0, list_x + list_w - 40, y + h / 2, C_GROUND, b);
+                text(UI_BOLD, 17, 0, list_x + list_w - 34, y + h / 2, C_GROUND, "›");
+                text_r(UI_BOLD, 17, 0, list_x + list_w - 46 - ui_text_width(UI_BOLD, 17, 0, b), y + h / 2, C_GROUND, "‹");
+            }
+        } else {
+            uint32_t c = op == OP_QUIT ? C_MUTED : C_TEXT;
+            text(UI_SEMIBOLD, 20, 2, list_x + 46, y + h / 2, c, up(label(op)));
+            char b[64];
+            value(op, b, sizeof b);
+            if (b[0]) text_r(UI_SEMIBOLD, 16, 0, list_x + list_w - 24, y + h / 2, C_MUTED, b);
+        }
+        y += h + 4;
+    }
+    /* the detail panel */
+    float px = SDL_max(list_x + list_w + 56, VW - 64 - 400), pw = VW - 64 - px;
+    if (pw < 260 || cur < 0) return;
+    FeResumeInfo ri;
+    if (cur == OP_RESUME && fe_resume_info(&ri)) {
+        float py = top, pad = 18;
+        SDL_Texture *thumb = fe_resume_thumbnail();
+        float th = thumb ? (pw - 2 * pad) * 224 / 320 * 0.82f : 0;
+        float hgt = 52 + (thumb ? th + 16 : 0) + 130;
+        fill(px, py, pw, hgt, C_PANEL, 240);
+        outline(px, py, pw, hgt, 1, C_LINE);
+        const char *head = up(T("Game in progress")), *tag = up(T("Autosaved"));
+        float tag_w = ui_text_width(UI_SEMIBOLD, 13, 1, tag);
+        float room = pw - 2 * pad - tag_w - 16, size = 20;
+        if (ui_text_width(UI_STENCIL, 20, 1, head) > room) tag_w = 0, room = pw - 2 * pad;   /* no tag */
+        size = fit(UI_STENCIL, size, 1, head, room);
+        text(UI_STENCIL, size, 1, px + pad, py + 26, C_ACCENT, head);
+        if (tag_w) text_r(UI_SEMIBOLD, 13, 1, px + pw - pad, py + 26, C_MUTED, tag);
+        fill(px, py + 50, pw, 1, C_LINE, 255);
+        float gy = py + 52;
+        if (thumb) {
+            float tw = th * 320 / 224;
+            SDL_FRect d = {px + (pw - tw) / 2, py + 66, tw, th};
+            fill(d.x - 1, d.y - 1, d.w + 2, d.h + 2, C_LINE, 255);
+            SDL_RenderTexture(R, thumb, NULL, &d);
+            gy = d.y + d.h + 4;
+        }
+        char v[4][64] = {"-", "-", "-", "-"};
+        if (ri.mission) snprintf(v[0], sizeof v[0], "%d", ri.mission);
+        if (game_profile.score_p1) snprintf(v[1], sizeof v[1], "%u", (unsigned)ri.score);
+        if (ri.saved) {
+            SDL_DateTime dt;
+            if (SDL_TimeToDateTime((SDL_Time)ri.saved, &dt, true)) {
+                if (cfg.language == LANG_ES)
+                    snprintf(v[2], sizeof v[2], "%02d/%02d/%04d", dt.day, dt.month, dt.year);
+                else
+                    snprintf(v[2], sizeof v[2], "%04d-%02d-%02d", dt.year, dt.month, dt.day);
+                snprintf(v[3], sizeof v[3], "%02d:%02d", dt.hour, dt.minute);
+            }
+        }
+        static const char *const K[4] = {"MISSION", "SCORE", "DATE", "TIME"};
+        for (int i = 0; i < 4; i++) {
+            float cx = px + pad + (i % 2) * (pw - 2 * pad) / 2, cy = gy + 22 + (i / 2) * 56;
+            text(UI_SEMIBOLD, 12, 2, cx, cy, C_MUTED, up(T(K[i])));
+            text(UI_BOLD, 20, 0, cx, cy + 24, C_TEXT, v[i]);
+        }
+        return;
+    }
+    float hgt = help_panel(px, top, pw, cur);
+    if (pause && game_profile.score_p1 && fe_mission_now()) {
+        float sy = top + hgt + 20, sw = pw;
+        fill(px, sy, sw, 76, C_PANEL, 240);
+        outline(px, sy, sw, 76, 1, C_LINE);
+        fill(px + sw / 2, sy, 1, 76, C_LINE, 255);
+        char b[32];
+        text(UI_SEMIBOLD, 12, 2, px + 18, sy + 24, C_MUTED, up(T("MISSION")));
+        snprintf(b, sizeof b, "%d", fe_mission_now());
+        text(UI_BOLD, 22, 0, px + 18, sy + 52, C_TEXT, b);
+        text(UI_SEMIBOLD, 12, 2, px + sw / 2 + 18, sy + 24, C_MUTED, up(T("SCORE")));
+        snprintf(b, sizeof b, "%u", (unsigned)fe_score_p1());
+        text(UI_BOLD, 22, 0, px + sw / 2 + 18, sy + 52, C_TEXT, b);
+    }
+}
+
+static void draw_list(const Page *p)
+{
+    int ops[32], n = page_ops(p, ops);
+    if (m.sel[m.level] >= n) m.sel[m.level] = 0;
+    hazard(0, 0, 12, VH - 56);
+    int tab = tab_of(p);
+    page_header(tab >= 0 ? "SETTINGS" : p->title, NULL);
+    float top = 128;
+    if (tab >= 0) {
+        float x = 64, y = 112, h = 46;
+        fill(64, y + h, VW - 128, 1, C_LINE, 255);
+        x += keycap(x, y + h / 2, gamepad_hints ? "LB" : "Q") + 14;
+        for (int i = 0; i < N_TABS; i++) {
+            const char *t = up(T(SETTINGS_TABS[i]->title));
+            float w = ui_text_width(UI_BOLD, 18, 2, t) + 44;
+            int on = i == tab;
+            text(on ? UI_BOLD : UI_SEMIBOLD, 18, 2, x + 22, y + h / 2, on ? C_ACCENT : C_TEXT, t);
+            if (on) fill(x, y + h - 3, w, 3, C_ACCENT, 255);
+            x += w;
+        }
+        keycap(x + 14, y + h / 2, gamepad_hints ? "RB" : "E");
+        top = 186;
+    }
+    float list_w = SDL_max(480, (VW - 128) * 0.56f), avail_h = VH - 56 - 24 - top;
+    float row_h = SDL_min(48, avail_h / (n ? n : 1));
+    float size = row_h >= 44 ? 19 : 17;
+    for (int i = 0; i < n; i++) {
+        int op = ops[i], s = i == m.sel[m.level];
+        float y = top + i * row_h;
+        if (s) {
+            fill(64, y, list_w, row_h, C_ACCENT, 255);
+            text(UI_BOLD, size, 0, 82, y + row_h / 2, C_GROUND, label(op));
+            row_value(64 + list_w - 18, y + row_h / 2, 1, op, C_GROUND, size - 1);
+        } else {
+            fill(64, y, list_w, row_h, C_GROUND, 150);
+            fill(64, y + row_h - 1, list_w, 1, C_ROW_LINE, 255);
+            text(UI_SEMIBOLD, size, 0, 82, y + row_h / 2, C_TEXT, label(op));
+            row_value(64 + list_w - 18, y + row_h / 2, 0, op, C_TEXT, size - 1);
+        }
+    }
+    float ax = 64 + list_w + 48, aw = VW - 64 - ax;
+    if (n && aw >= 220 && help(sel_op(ops, n))[0]) help_panel(ax, top, aw, sel_op(ops, n));
+}
+
+static void draw_modes(const Page *p)
+{
+    int ops[32], n = page_ops(p, ops);
+    if (m.sel[m.level] >= n) m.sel[m.level] = 0;
+    hazard(0, 0, 12, VH - 56);
+    char crumb[96];
+    snprintf(crumb, sizeof crumb, "%s › %s", up(T("Home")), up(T("Modes")));
+    page_header(p->title, crumb);
+    float gap = 32, x0 = 64, cw = (VW - 128 - gap * (n - 1)) / (n ? n : 1), y = 140, ch = 380, art = 200;
+    for (int i = 0; i < n; i++) {
+        int op = ops[i], s = i == m.sel[m.level], locked = op == OP_BOSS_RUSH;
+        float x = x0 + i * (cw + gap);
+        fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
+        fill(x, y, cw, art, C_INSET, 255);
+        fill(x, y + art, cw, 1, C_LINE, 255);
+        float cx = x + cw / 2, cy = y + art / 2;
+        char big[64] = "", small[64] = "";
+        if (op == OP_ARCADE) {
+            value(op, big, sizeof big);
+            snprintf(small, sizeof small, "%s", up(T("Continues")));
+        } else if (op == OP_MISSIONS) {
+            snprintf(big, sizeof big, "%d / %u", progress_unlocked(), (unsigned)game_profile.missions);
+            snprintf(small, sizeof small, "%s", up(T("Unlocked")));
+        }
+        if (locked) {
+            lock_icon(cx, cy - 14, 44, C_DIM);
+            text_c(UI_SEMIBOLD, 14, 2, cx, cy + 34, C_DIM, up(T("Coming soon")));
+        } else {
+            text_c(UI_SEMIBOLD, 13, 2, cx, cy - 46, C_MUTED, small);
+            float size = 58, w = ui_text_width(UI_STENCIL, size, 1, big);
+            if (w > cw - 100) { size *= (cw - 100) / w; w = cw - 100; }
+            text_c(UI_STENCIL, size, 1, cx, cy + 12, s ? C_ACCENT : C_TEXT, big);
+            if (op == OP_ARCADE && s) {
+                triangle(cx - w / 2 - 26, cy + 12, 16, 1, C_ACCENT);
+                triangle(cx + w / 2 + 26, cy + 12, 16, 2, C_ACCENT);
+            }
+        }
+        const char *name = up(label(op));
+        text(UI_STENCIL, fit(UI_STENCIL, 28, 1, name, cw - 40), 1, x + 20, y + art + 36,
+             locked ? C_DIM : s ? C_ACCENT : C_TEXT, name);
+        wrap(UI_REGULAR, 16, x + 20, y + art + 64, cw - 40, 23, locked ? C_DIM : C_BODY, help(op));
+        if (s) outline(x - 2, y - 2, cw + 4, ch + 4, 3, C_ACCENT);
+        else outline(x, y, cw, ch, 1, C_LINE);
+    }
+}
+
+static void draw_missions(const Page *p)
+{
+    int ops[32], n = page_ops(p, ops);
+    if (m.sel[m.level] >= n) m.sel[m.level] = 0;
+    hazard(0, 0, 12, VH - 56);
+    char crumb[128];
+    snprintf(crumb, sizeof crumb, "%s › %s › %s", up(T("Home")), up(T("Modes")), up(T("Mission")));
+    page_header(p->title, crumb);
+    int unlocked = progress_unlocked();
+    float gap = 20, cw = (VW - 128 - gap * (n - 1)) / (n ? n : 1), y = 140, ch = 290, art = 180;
+    for (int i = 0; i < n; i++) {
+        int k = ops[i] - OP_MISSION_1, s = i == m.sel[m.level], locked = k >= unlocked, done = k + 1 < unlocked;
+        float x = 64 + i * (cw + gap), cx = x + cw / 2;
+        fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
+        fill(x, y, cw, art, C_INSET, 255);
+        fill(x, y + art, cw, 1, C_LINE, 255);
+        char b[16];
+        snprintf(b, sizeof b, "%d", k + 1);
+        if (locked) lock_icon(cx, y + art / 2, 46, C_DIM);
+        else text_c(UI_STENCIL, 84, 0, cx, y + art / 2, s ? C_ACCENT : C_TEXT, b);
+        text(UI_SEMIBOLD, 13, 2, x + 16, y + art + 26, C_MUTED, up(T("MISSION")));
+        text(UI_STENCIL, 30, 0, x + 16, y + art + 58, locked ? C_DIM : s ? C_ACCENT : C_TEXT, b);
+        const char *st = locked ? "Locked" : done ? "Completed" : "Available";
+        text(UI_SEMIBOLD, 15, 0, x + 16, y + art + 90, locked ? C_DIM : done ? C_DONE : C_TEXT, T(st));
+        if (s) outline(x - 2, y - 2, cw + 4, ch + 4, 3, C_ACCENT);
+        else outline(x, y, cw, ch, 1, C_LINE);
+    }
+    /* the selected mission */
+    int k = n ? ops[m.sel[m.level]] - OP_MISSION_1 : 0;
+    float by = y + ch + 30, bh = 96;
+    fill(64, by, VW - 128, bh, C_PANEL, 240);
+    outline(64, by, VW - 128, bh, 1, C_LINE);
+    text(UI_SEMIBOLD, 12, 2, 88, by + 30, C_MUTED, up(T("Selected")));
+    text(UI_STENCIL, 26, 1, 88, by + 62, C_ACCENT, up(label(OP_MISSION_1 + k)));
+    fill(360, by + 16, 1, bh - 32, C_LINE, 255);
+    wrap(UI_REGULAR, 16, 384, by + 24, VW - 128 - 340, 24, C_BODY,
+         T(k >= unlocked ? "Complete the previous mission to unlock it."
+                         : "When you finish it, the game goes on with the next mission."));
+}
+
+static void draw_remap(void)
+{
+    char b[160];
+    float w = SDL_min(720, VW - 128), x = (VW - w) / 2, y = VH / 2 - 150, h = 300;
+    fill(x, y, w, h, C_PANEL, 245);
+    outline(x, y, w, h, 1, C_LINE);
+    fill(x, y, w, 3, C_ACCENT, 255);
+    snprintf(b, sizeof b, T("PLAYER %d CONTROLS"), m.remap_player + 1);
+    text_c(UI_STENCIL, 30, 1, VW / 2, y + 46, C_ACCENT, up(b));
+    text_c(UI_REGULAR, 17, 0, VW / 2, y + 100, C_BODY, T("Press the key or button for:"));
+    text_c(UI_BOLD, 34, 1, VW / 2, y + 148, C_TEXT, up(T(ACTION_LABEL[m.remap_action])));
+    const char *c = SDL_GetScancodeName(cfg.key[m.remap_player][m.remap_action]);
+    const char *bt = SDL_GetGamepadStringForButton(cfg.button[m.remap_player][m.remap_action]);
+    snprintf(b, sizeof b, T("Current: %s / gamepad %s"), *c ? c : "-", bt ? bt : "-");
+    text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 200, C_MUTED, b);
+    text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 250, C_DIM, T("Del: keep current    Esc: finish"));
+}
+
 void menu_draw(SDL_Renderer *r, int w, int h)
 {
     if (m.level < 0) return;
-    /* 480 x 300 virtual canvas fitted to the window. */
-    float k = font_factor(w, h);
+    R = r;
+    /* 720 units tall, at least 960 wide */
+    float k = h / 720.0f;
+    if (w / k < 960) k = w / 960.0f;
+    if (k <= 0) return;
     SDL_SetRenderScale(r, k, k);
-    float vw = (float)w / k, vh = (float)h / k, cx = vw / 2;
-    int at_start = m.stack[0] == &P_START;
+    VW = w / k;
+    VH = h / k;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r, 0, 0, 0, at_start && m.level == 0 ? 150 : 195);
-    SDL_RenderFillRect(r, NULL);
-    char b[128];
+    const Page *p = m.stack[m.level];
+    int at_start = p == &P_START;
+    fill(0, 0, VW, VH, C_GROUND, at_start ? 150 : 215);
 
     if (m.remap_player >= 0) {
-        float y = vh / 2 - 50;
-        snprintf(b, sizeof b, T("PLAYER %d CONTROLS"), m.remap_player + 1);
-        font_centered(r, cx, y, 2, INK_GOLD, b);
-        font_centered(r, cx, y + 30, 1, INK_SILVER, T("Press the key or button for:"));
-        font_centered(r, cx, y + 44, 2, INK_SILVER, T(ACTION_LABEL[m.remap_action]));
-        const char *c = SDL_GetScancodeName(cfg.key[m.remap_player][m.remap_action]);
-        const char *bt = SDL_GetGamepadStringForButton(cfg.button[m.remap_player][m.remap_action]);
-        snprintf(b, sizeof b, T("Current: %s / gamepad %s"), *c ? c : "-", bt ? bt : "-");
-        font_centered(r, cx, y + 70, 1, INK_GRAY, b);
-        font_centered(r, cx, y + 90, 1, INK_GRAY, T("Del: keep current    Esc: finish"));
+        hazard(0, 0, 12, VH - 56);
+        draw_remap();
+        static const Hint H[] = {{"A", "ENTER", "Set"}};
+        footer(H, 0);
         SDL_SetRenderScale(r, 1, 1);
         return;
     }
-
-    const Page *p = m.stack[m.level];
-    float y;
-    SDL_Texture *logo = logo_texture();
-    if (at_start && m.level == 0 && logo) {
-        float lw, lh;
-        SDL_GetTextureSize(logo, &lw, &lh);
-        int many = page_ops(p, (int[32]){0}) > 6;              /* smaller with more options */
-        float e = SDL_min((many ? 190 : 250) / lw, (many ? 84 : 116) / lh);   /* the title logo */
-        SDL_FRect d = {SDL_roundf(cx - lw * e / 2), 6, lw * e, lh * e};
-        SDL_RenderTexture(r, logo, NULL, &d);
-        y = d.y + d.h + 14;
-    } else if (at_start && m.level == 0) {
-        font_centered(r, cx, 34, font_fit_scale(game_profile.title, 5, vw - 24), INK_GOLD, game_profile.title);
-        font_centered(r, cx, 80, 1, INK_SILVER, game_profile.subtitle);
-        y = 112;
+    switch (p->layout) {
+    case L_HOME: draw_home(p); break;
+    case L_MODES: draw_modes(p); break;
+    case L_MISSIONS: draw_missions(p); break;
+    default: draw_list(p); break;
+    }
+    /* key hints */
+    int ops[32], n = page_ops(p, ops), cur = sel_op(ops, n);
+    char v[64] = "";
+    if (cur >= 0) value(cur, v, sizeof v);
+    Hint hs[5];
+    int nh = 0;
+    if (p->layout == L_MODES || p->layout == L_MISSIONS) {
+        hs[nh++] = (Hint){"A", "ENTER", "Start"};
+        if (cur == OP_ARCADE) hs[nh++] = (Hint){"^v", "^v", "Continues"};
+        hs[nh++] = (Hint){"B", "ESC", "Back"};
     } else {
-        font_centered(r, cx, 26, 3, INK_GOLD, T(p->title));
-        y = 70;
+        hs[nh++] = (Hint){"A", "ENTER", "Select"};
+        if (v[0] && cur >= 0 && !is_result(cur)) hs[nh++] = (Hint){"‹ ›", "‹ ›", "Change"};
+        if (tab_of(p) >= 0) hs[nh++] = (Hint){"LB RB", "Q E", "Tab"};
+        if (!at_start) hs[nh++] = (Hint){"B", "ESC", p == &P_PAUSE ? "Back to the game" : "Back"};
     }
-    /* options panel */
-    int ops[32], n_ops = page_ops(p, ops);
-    if (m.sel[m.level] >= n_ops) m.sel[m.level] = 0;
-    const float row_h = n_ops > 10 ? 16 : n_ops > 9 ? 18 : 20, panel_w = 360;
-    float x0 = cx - panel_w / 2;
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 140);
-    SDL_FRect panel = {x0 - 10, y - 8, panel_w + 20, n_ops * row_h + 12};
-    SDL_RenderFillRect(r, &panel);
-    for (int i = 0; i < n_ops; i++) {
-        int op = ops[i], is_sel = i == m.sel[m.level];
-        float yi = y + i * row_h;
-        if (is_sel) {
-            SDL_SetRenderDrawColor(r, 255, 190, 60, 40);
-            SDL_FRect bar = {x0 - 6, yi - 3, panel_w + 12, 18};
-            SDL_RenderFillRect(r, &bar);
-            font_text(r, x0 - 4, yi, 1.5f, INK_GOLD, ">");
-        }
-        value(op, b, sizeof b);
-        if (b[0] && strcmp(b, ">")) {
-            font_text(r, x0 + 12, yi, 1.5f, is_sel ? INK_GOLD : INK_SILVER, label(op));
-            font_text(r, x0 + panel_w - font_width(b, 1.5f), yi, 1.5f, is_sel ? INK_GOLD : INK_SILVER, b);
-        } else if (at_start && m.level == 0) {
-            font_centered(r, cx, yi, 1.5f, is_sel ? INK_GOLD : INK_SILVER, label(op));
-        } else {
-            font_text(r, x0 + 12, yi, 1.5f, is_sel ? INK_GOLD : INK_SILVER, label(op));
-            if (b[0]) font_text(r, x0 + panel_w - 12, yi, 1.5f, INK_GRAY, b);
-        }
-    }
-    /* option help and keys */
-    const char *a = n_ops ? help(ops[m.sel[m.level]]) : "";
-    if (a[0]) font_centered(r, cx, vh - 36, 1, INK_SILVER, a);
-    font_centered(r, cx, vh - 18, 1, INK_GRAY,
-                    T(at_start && m.level == 0 ? "Enter/A: select   </>: change"
-                                               : "Enter/A: select   </>: change   Esc/B: back"));
+    footer(hs, nh);
     SDL_SetRenderScale(r, 1, 1);
 }

@@ -43,6 +43,7 @@
 #include "frontend.h"
 #include "progress.h"
 #include "font.h"
+#include "ui_font.h"
 #include "lang.h"
 #include "logo.h"
 #include "menu.h"
@@ -311,6 +312,29 @@ int fe_resume(void)
     return ok;
 }
 
+uint32_t fe_score_p1(void)
+{
+    uint32_t score = 0;
+    if (game_profile.score_p1 && profile_supported())
+        for (int i = 0; i < 4; i++) {
+            uint8_t b = ng.ram[(game_profile.score_p1 + (uint32_t)i) & 0xFFFF];
+            score = score * 100 + (uint32_t)(b >> 4) * 10 + (b & 15);
+        }
+    return score;
+}
+
+int fe_mission_now(void)
+{
+    if (!game_profile.mission_now || !profile_supported()) return 0;
+    int m = ng.ram[game_profile.mission_now & 0xFFFF] + 1;
+    return m >= 1 && m <= (int)game_profile.missions ? m : 0;
+}
+
+/* Next to resume.bin, for the start screen's "Continue" panel: resume.png (the screen when the
+   game was left) and resume.ini (mission, score, when). */
+static SDL_Texture *resume_thumb;
+static int resume_thumb_tried;
+
 static void resume_save(void)
 {
     size_t size;
@@ -320,6 +344,50 @@ static void resume_save(void)
     FILE *f = d ? fopen(r, "wb") : NULL;
     if (f) { fwrite(d, 1, size, f); fclose(f); }
     free(d);
+    snprintf(r, sizeof r, "%sresume.png", pref_dir);
+    SDL_Surface *s = SDL_CreateSurfaceFrom(NG_WIDTH, NG_HEIGHT, SDL_PIXELFORMAT_XRGB8888, ng.screen, NG_WIDTH * 4);
+    if (s) { SDL_SavePNG(s, r); SDL_DestroySurface(s); }
+    snprintf(r, sizeof r, "%sresume.ini", pref_dir);
+    SDL_Time now = 0;
+    SDL_GetCurrentTime(&now);
+    if ((f = fopen(r, "w"))) {
+        fprintf(f, "mission=%d\nscore=%u\nsaved=%lld\n", fe_mission_now(), (unsigned)fe_score_p1(), (long long)now);
+        fclose(f);
+    }
+}
+
+int fe_resume_info(FeResumeInfo *i)
+{
+    memset(i, 0, sizeof *i);
+    char r[1100];
+    snprintf(r, sizeof r, "%sresume.ini", pref_dir);
+    FILE *f = fopen(r, "r");
+    if (!f) return 0;
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+        long long v;
+        if (sscanf(line, "mission=%lld", &v) == 1) i->mission = (int)v;
+        else if (sscanf(line, "score=%lld", &v) == 1) i->score = (uint32_t)v;
+        else if (sscanf(line, "saved=%lld", &v) == 1) i->saved = v;
+    }
+    fclose(f);
+    return 1;
+}
+
+SDL_Texture *fe_resume_thumbnail(void)
+{
+    if (!resume_thumb_tried) {
+        resume_thumb_tried = 1;
+        char r[1100];
+        snprintf(r, sizeof r, "%sresume.png", pref_dir);
+        SDL_Surface *s = SDL_LoadPNG(r);
+        if (s) {
+            resume_thumb = SDL_CreateTextureFromSurface(render, s);
+            SDL_DestroySurface(s);
+            if (resume_thumb) SDL_SetTextureScaleMode(resume_thumb, SDL_SCALEMODE_LINEAR);
+        }
+    }
+    return resume_thumb;
 }
 
 /* ------------------------------------------------------------------ Arcade mode */
@@ -364,12 +432,7 @@ void fe_arcade_stop(void)
 
 void fe_arcade_result(uint32_t *score, uint64_t *frames, int *continues)
 {
-    *score = 0;
-    if (game_profile.score_p1)
-        for (int i = 0; i < 4; i++) {
-            uint8_t b = ng.ram[(game_profile.score_p1 + (uint32_t)i) & 0xFFFF];
-            *score = *score * 100 + (uint32_t)(b >> 4) * 10 + (b & 15);
-        }
+    *score = fe_score_p1();
     *frames = arc.frames;
     *continues = arc.used;
 }
@@ -488,19 +551,25 @@ static SDL_FRect draw_game(int w, int h)
 static void draw_notices(int w, int h)
 {
     if (!notice[0] || SDL_GetTicksNS() >= notice_until) return;
-    float k = font_factor(w, h);
+    /* the menus' canvas: 720 units tall, at least 960 wide; top right */
+    float k = h / 720.0f;
+    if (w / k < 960) k = w / 960.0f;
     SDL_SetRenderScale(render, k, k);
     SDL_SetRenderDrawBlendMode(render, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(render, 0, 0, 0, 170);
-    SDL_FRect f = {4, 4, font_width(notice, 1) + 8, 14};              /* top left */
+    float tw = ui_text_width(UI_SEMIBOLD, 16, 0.5f, notice), right = w / k - 24;
+    SDL_FRect f = {right - tw - 36, 20, tw + 36, 40};
+    SDL_SetRenderDrawColor(render, 0x0A, 0x0C, 0x0D, 235);
     SDL_RenderFillRect(render, &f);
-    font_text(render, 8, 7, 1, INK_SILVER, notice);
+    SDL_SetRenderDrawColor(render, 0xF2, 0xA9, 0x00, 255);
+    SDL_FRect line = {f.x, f.y + f.h - 2, f.w, 2};
+    SDL_RenderFillRect(render, &line);
+    ui_text(render, UI_SEMIBOLD, 16, 0.5f, f.x + 18, f.y + 19, (SDL_Color){0xEC, 0xE6, 0xD8, 255}, notice);
     SDL_SetRenderScale(render, 1, 1);
 }
 
 /* ------------------------------------------------------------------ events */
 /* Navigation shared by the menus: 0 up, 1 down, 2 left, 3 right, 4 select, 5 back, 6 stop,
-   7 rename, 8 rumble (the last two only in the sound menu). */
+   7 rename, 8 rumble (the last two only in the sound menu), 9 / 10 previous / next tab. */
 static int nav_key(SDL_Scancode sc)
 {
     switch (sc) {
@@ -513,6 +582,8 @@ static int nav_key(SDL_Scancode sc)
     case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: return 6;
     case SDL_SCANCODE_F2: case SDL_SCANCODE_R: return 7;
     case SDL_SCANCODE_V: return 8;
+    case SDL_SCANCODE_Q: case SDL_SCANCODE_PAGEUP: return 9;
+    case SDL_SCANCODE_E: case SDL_SCANCODE_PAGEDOWN: return 10;
     default: return -1;
     }
 }
@@ -522,8 +593,10 @@ static int nav_button(SDL_GamepadButton b)
     switch (b) {
     case SDL_GAMEPAD_BUTTON_DPAD_UP: return 0;
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return 1;
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return 2;
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return 3;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return 2;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return 3;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return 9;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return 10;
     case SDL_GAMEPAD_BUTTON_SOUTH: return 4;
     case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_GUIDE: return 5;
     case SDL_GAMEPAD_BUTTON_NORTH: return 6;
@@ -579,8 +652,9 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused, int *screenshots)
         return;
     }
     int nav = nav_key(sc);
+    menu_set_gamepad(0);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
-    if (menu_open()) { if (nav >= 0 && nav <= 5) menu_navigate(nav); return; }
+    if (menu_open()) { if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav); return; }
     if (e->repeat) return;
     int dbg = debug_key(e);
     if (dbg == DEBUG_STEP) { *paused = 1; step = 1; }
@@ -610,10 +684,11 @@ static void on_button(const SDL_GamepadButtonEvent *e)
     int combo = g && ((b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
                       (b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)));
     int nav = nav_button(b);
+    menu_set_gamepad(1);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
     if (menu_open()) {
         if (combo) menu_navigate(5);
-        else if (nav >= 0 && nav <= 5) menu_navigate(nav);
+        else if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav);
         return;
     }
     if (b == SDL_GAMEPAD_BUTTON_GUIDE || combo) menu_pause();
@@ -848,10 +923,12 @@ int window_run(const Options *o)
         test_sounds = !strcmp(extra, "sounds");
         test_play = !strcmp(extra, "play");
         test_rename = !strcmp(extra, "rename");
-        /* the start screen's Arcade mode / Mission mode pages, the results page, Settings > Video */
+        /* the start screen's Game modes page (Arcade selected) and Mission mode page, the
+           results page, Settings > Video, Settings > System (tabs) */
         if (!strcmp(extra, "arcade")) test_start_item = 2;
         if (!strcmp(extra, "missions")) test_start_item = 3;
         if (!strcmp(extra, "resume")) test_start_item = 0;
+        if (!strcmp(extra, "system")) test_start_item = 4;
         if (!strncmp(extra, "mission", 7) && extra[7] >= '1' && extra[7] <= '8') test_mission = extra[7] - '0';
         test_results = !strcmp(extra, "results");
         /* Arcade mode with no continues from frame 1300, no inputs: the image when the results
@@ -872,42 +949,43 @@ int window_run(const Options *o)
     while (!quit) {
         if (test_frame_count && test_menu && frames_shown == test_frame_count - 1) {
             menu_pause();
-            if (test_settings) {                     /* Continue, Save, Load, Settings */
-                for (int i = 0; i < 3; i++) menu_navigate(1);
+            if (test_settings) {                     /* Continue, Saves, Settings (its Video tab) */
+                for (int i = 0; i < 2; i++) menu_navigate(1);
                 menu_navigate(4);
             }
-            if (test_extras >= 0) {                  /* Extras, then Cheats or Debug */
-                for (int i = 0; i < 5; i++) menu_navigate(1);
+            if (test_extras >= 0) {                  /* Extras (Music and sounds, Cheats, Debug...) */
+                for (int i = 0; i < 3; i++) menu_navigate(1);
                 menu_navigate(4);
-                for (int i = 0; i < test_extras; i++) menu_navigate(1);
+                for (int i = 0; i <= test_extras; i++) menu_navigate(1);
                 menu_navigate(4);
             }
         }
         if (test_frame_count && test_play && frames_shown == 1300) menu_navigate(4);   /* "Play" */
         if (test_frame_count && test_start_item >= 0 && frames_shown == test_frame_count - 1) {
-            for (int i = fe_resume_available() ? 0 : 1; i < test_start_item; i++) menu_navigate(1);
+            /* start screen: Continue (when there is a saved game), Play, Game modes, Load, Settings */
+            int item = test_start_item == 3 ? 2 : test_start_item;
+            for (int i = fe_resume_available() ? 0 : 1; i < item; i++) menu_navigate(1);
             menu_navigate(4);
+            if (test_start_item == 3) { menu_navigate(3); menu_navigate(4); }    /* the Mission card */
+            if (test_start_item == 4) { menu_navigate(9); }                      /* Video -> System */
         }
         if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
         if (test_frame_count && test_mission && frames_shown == 1300) {      /* Mission mode, mission N */
-            for (int i = fe_resume_available() ? 0 : 1; i < 3; i++) menu_navigate(1);
-            menu_navigate(4);
-            for (int i = 1; i < test_mission; i++) menu_navigate(1);
+            for (int i = fe_resume_available() ? 0 : 1; i < 2; i++) menu_navigate(1);
+            menu_navigate(4);                               /* Game modes */
+            menu_navigate(3);
+            menu_navigate(4);                               /* the Mission card */
+            for (int i = 1; i < test_mission; i++) menu_navigate(3);
             menu_navigate(4);
         }
         if (test_frame_count && test_arcade_run && frames_shown == 1300) {
             for (int i = fe_resume_available() ? 0 : 1; i < 2; i++) menu_navigate(1);
-            menu_navigate(4);                               /* Arcade mode */
-            menu_navigate(2);                               /* continues: 3 -> 0 */
-            menu_navigate(1);
+            menu_navigate(4);                               /* Game modes: the Arcade card */
+            menu_navigate(1);                               /* continues: 3 -> 0 */
             menu_navigate(4);                               /* Start */
         }
         if (test_frame_count && test_arcade_run && arc.over && frames_shown < test_frame_count - 2)
             test_frame_count = frames_shown + 2;
-        if (test_frame_count && test_video && frames_shown == test_frame_count - 1) {
-            for (int i = 0; i < 1; i++) menu_navigate(1);      /* Settings: Language, Video */
-            menu_navigate(4);
-        }
         if (test_frame_count && test_rename) {              /* rename the same effect twice */
             long f = test_frame_count - frames_shown;
             if (f == 400) { sounds_show(); sounds_navigate(3); sounds_navigate(7); }

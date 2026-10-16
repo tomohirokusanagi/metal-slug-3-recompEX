@@ -304,8 +304,8 @@ void sounds_navigate(int t)
     switch (t) {
     case 0: if (n) *s = (*s + n - 1) % n; break;
     case 1: if (n) *s = (*s + 1) % n; break;
-    case 2: m.category = (m.category + CAT_COUNT - 1) % CAT_COUNT; break;
-    case 3: m.category = (m.category + 1) % CAT_COUNT; break;
+    case 2: case 9: m.category = (m.category + CAT_COUNT - 1) % CAT_COUNT; break;
+    case 3: case 10: m.category = (m.category + 1) % CAT_COUNT; break;
     case 4: if (selected(&c)) play(c); break;
     case 6: stop(); break;
     case 7: rename_sound(); break;

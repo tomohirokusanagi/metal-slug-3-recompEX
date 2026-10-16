@@ -13,6 +13,30 @@ changed, so every run against MAME still passes.
 | Mission mode | Start screen | Missions 1-5; each one unlocks when the previous one is completed in any mode (the game's current mission, `mission_now` = `0x10040C`, goes from n to n + 1 while a player plays: the next-mission step `0xED70C`). Progress in `progress.ini`. A new game starts at the chosen mission through the start mission mechanism verified in Phase 4 (`cheats_start_mission_once`) and then goes on to the next missions |
 | Fast boot | Settings > Game | On power-on and reset the BIOS boot (its green screen) runs unseen, silent and with no inputs, 120 frames per refresh, up to the game's first image (`boot_frames` in the profile: Metal Slug 3 frame 665, after the boot screen twice with a watchdog reset between them; Metal Slug X frame 304). The same frames as always, only not shown: the machine's state afterwards is the same as MAME's. A loaded state or "Continue" ends it. On by default (`fast_boot`) |
 
+## Remastered menu
+
+The menus were redesigned ("remaster" style; mock-ups made with Claude Design and approved by the
+user) and reorganized:
+
+| Page | Options |
+|---|---|
+| Start | Continue · Play · Game modes · Load game · Settings · Extras · Quit |
+| Pause | Continue · Saves (save and load) · Settings · Extras · Back to start screen · Quit |
+| Game modes | Cards: Arcade (up / down: continues), Mission, Boss Rush ("coming soon", planned) |
+| Settings | Tabs (LB / RB, Q / E): Video · Audio · Game · Controls · System (language, start screen, fast boot, pause when inactive) |
+| Extras | Music and sounds · Cheats · Debug (with the F3 panel) · Service menu · Reset |
+
+- **Look:** gunmetal ground, amber accent, warning stripes, a key-hint bar that follows the last
+  device used (keyboard or gamepad). Fonts: Black Ops One (titles) and Chakra Petch (text), OFL,
+  rasterized with stb_truetype at the window's real pixel size (`src/port/ui_font.c`): sharp up to
+  8K. The sound menu and the notices use them too (`font.c` draws with them). Spanish texts now
+  carry their accents.
+- **Layout:** a canvas 720 units tall, at least 960 wide, so it adapts from 4:3 windows to 16:9
+  full screen.
+- **Continue panel:** quitting a game also saves `resume.png` (the screen) and `resume.ini`
+  (mission, score, date); the start screen shows them next to "Continue".
+- **Pause:** the current mission and player 1's score, when the profile has them (Metal Slug 3).
+
 Other changes:
 
 - **"Play" after a reset** waits until the game is up (900 frames from power-on): a coin during

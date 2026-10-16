@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 
+#include <SDL3/SDL.h>
+
 #include "config.h"
 
 extern Config cfg;
@@ -23,6 +25,14 @@ void fe_quit(void);
 /* Continue where you left off: the game saved on quit (resume.bin). */
 int fe_resume_available(void);
 int fe_resume(void);
+/* What the "Continue" panel shows (resume.ini, resume.png); 0 / NULL when there is none.
+   mission: 1-based, 0 = unknown; saved: SDL_Time (0 = unknown). */
+typedef struct { int mission; uint32_t score; long long saved; } FeResumeInfo;
+int fe_resume_info(FeResumeInfo *i);
+SDL_Texture *fe_resume_thumbnail(void);
+/* Player 1's score and the current mission (1-based), when the game profile has them (else 0). */
+uint32_t fe_score_p1(void);
+int fe_mission_now(void);
 /* Arcade mode (continues: -1 = infinite) and its results. */
 void fe_arcade_start(int continues);
 void fe_arcade_stop(void);
