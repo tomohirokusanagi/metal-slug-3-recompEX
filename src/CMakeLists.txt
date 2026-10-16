@@ -98,7 +98,8 @@ if(WIN32)
     enable_language(RC)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c
-    port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c)
+    port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
+    port/progress.c)
 
 # <id>.exe: the shared frontend plus the game's descriptor and profile (src/games/<id>/*.c; not
 # <id>_*.c, a name the .gitignore keeps for the user's ROM files).
@@ -369,6 +370,17 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                  COMMAND mslug3 --roms ${PD_ROMS} --headless --frames 6500 --test-state 5700
                          --inputs ${play1}_replay_inputs.txt --date ${date})
         set_tests_properties(mslug3_savestate_game PROPERTIES LABELS mslug3 PASS_REGULAR_EXPRESSION "IDENTICAL")
+        # Mission mode (progress.c): the recording completes Missions 1 and 2, which unlocks
+        # Missions 2 and 3 when the game's next-mission step runs.
+        set(progress ${CMAKE_CURRENT_BINARY_DIR}/mslug3_progress.ini)
+        add_test(NAME mslug3_progress_reset COMMAND ${CMAKE_COMMAND} -E rm -f ${progress})
+        set_tests_properties(mslug3_progress_reset PROPERTIES FIXTURES_SETUP mslug3_progress LABELS mslug3)
+        add_test(NAME mslug3_progress_unlocks
+                 COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 59799
+                         --inputs ${play1}_replay_inputs.txt --date ${date})
+        set_tests_properties(mslug3_progress_unlocks PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_progress
+                             ENVIRONMENT "PD_PROGRESS=${progress}"
+                             PASS_REGULAR_EXPRESSION "mission 2 unlocked at frame 15407\nmission 3 unlocked at frame 58916")
     endif()
     # Phase 4: the sound menu (Metal Slug 3's list, src/games/mslug3/sounds.c) is audible in the
     # middle of the user's game and, after closing it, the game stays identical.

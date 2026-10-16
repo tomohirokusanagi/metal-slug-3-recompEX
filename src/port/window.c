@@ -41,6 +41,7 @@
 #include "debug.h"
 #include "dispatcher.h"
 #include "frontend.h"
+#include "progress.h"
 #include "font.h"
 #include "lang.h"
 #include "logo.h"
@@ -71,6 +72,8 @@ static unsigned auto_phase[2];
    still counts for one frame (the keyboard and gamepad states are only read once per frame). */
 static uint8_t latched[2][ACT_COUNT];
 static int play_frame = -1;                  /* "Play": frames since requested (-1 = no) */
+static uint64_t power_on_frame;               /* ng.frames at the last reset */
+#define READY_FRAMES 900                      /* from power-on to the attract mode (title ~680) */
 
 void fe_notify(const char *fmt, ...)
 {
@@ -112,8 +115,11 @@ static void state_path(char *r, size_t n)
     if (!SDL_GetPathInfo(r, NULL) && SDL_GetPathInfo(old, NULL)) SDL_RenamePath(old, r);
 }
 
+int fe_arcade_active(void);
+
 void fe_state_save(void)
 {
+    if (fe_arcade_active()) { fe_notify(T("Not in Arcade mode")); return; }
     size_t size;
     uint8_t *d = ng_state_save(&size);
     char r[1100];
@@ -127,6 +133,7 @@ void fe_state_save(void)
 
 void fe_state_load(void)
 {
+    if (fe_arcade_active()) { fe_notify(T("Not in Arcade mode")); return; }
     char r[1100];
     state_path(r, sizeof r);
     size_t size;
@@ -138,6 +145,7 @@ void fe_state_load(void)
 }
 
 /* ------------------------------------------------------------------ inputs */
+static void arcade_coins(void);
 static void read_inputs(void)
 {
     const bool *k = SDL_GetKeyboardState(NULL);
@@ -181,7 +189,9 @@ static void read_inputs(void)
         ng.system[j] = sys;
     }
     cheats_input(&ng.joy[0], &ng.system[0]);   /* developer menu: SELECT + D for the player */
-    if (play_frame >= 0) {                   /* "Play": coin and, a moment later, START */
+    arcade_coins();
+    /* "Play": coin and, a moment later, START; after a reset, once the game is up. */
+    if (play_frame >= 0 && ng.frames - power_on_frame >= READY_FRAMES) {
         if (play_frame < 6) ng.system[0] |= NG_COIN;
         else if (play_frame >= 50 && play_frame < 56) ng.system[0] |= NG_START;
         if (++play_frame >= 56) play_frame = -1;
@@ -261,8 +271,158 @@ void fe_reset(void)
     memcpy(sram, ng.sram, sizeof sram);
     ng_power_on();
     memcpy(ng.sram, sram, sizeof sram);
+    power_on_frame = ng.frames;
     play_frame = -1;
     fe_notify(T("Machine reset"));
+}
+
+/* ------------------------------------------------------------------ continue where you left off */
+/* On quit, a game in progress (not the start screen, not Arcade mode) is saved to resume.bin; the
+   start screen then offers "Continue". */
+static void resume_path(char *r, size_t n) { snprintf(r, n, "%sresume.bin", pref_dir); }
+
+int fe_resume_available(void)
+{
+    char r[1100];
+    resume_path(r, sizeof r);
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(r, &info) && info.size > 0;
+}
+
+int fe_resume(void)
+{
+    char r[1100];
+    resume_path(r, sizeof r);
+    size_t size;
+    void *d = SDL_LoadFile(r, &size);
+    int ok = d && ng_state_load(d, size) == 0;
+    SDL_free(d);
+    if (!ok) fe_notify(T("Could not continue the last game"));
+    return ok;
+}
+
+static void resume_save(void)
+{
+    size_t size;
+    uint8_t *d = ng_state_save(&size);
+    char r[1100];
+    resume_path(r, sizeof r);
+    FILE *f = d ? fopen(r, "wb") : NULL;
+    if (f) { fwrite(d, 1, size, f); fclose(f); }
+    free(d);
+}
+
+/* ------------------------------------------------------------------ Arcade mode */
+/* A whole game like the machine: no saving or loading, no cheats or debug options, the
+   original speed and no fast-forward; continues limited to the chosen number (each coin
+   inserted after the first one is a continue). It ends at the game over (BIOS player status
+   3: 1 playing, 2 continue countdown) with the score and the time. */
+static struct {
+    int active, started, left, used, over;
+    uint64_t frames;
+    uint16_t dips;
+    int devmode, start_mission, turbo, debug;
+    uint8_t coin_was, blocking;
+} arc;
+
+int fe_arcade_active(void) { return arc.active; }
+
+void fe_arcade_start(int continues)
+{
+    memset(&arc, 0, sizeof arc);
+    arc.active = 1;
+    arc.left = continues;                     /* -1: infinite */
+    arc.dips = cheats_dips; arc.devmode = cheats_devmode; arc.start_mission = cheats_start_mission;
+    arc.turbo = cpu_turbo; arc.debug = debug_enabled();
+    cheats_dips = 0; cheats_devmode = 0; cheats_start_mission = 0; cheats_start_mission_once = -1;
+    cheats_apply();
+    cpu_turbo = 0;
+    debug_enable(0);
+    play_frame = 0;                           /* the first coin and START */
+    fe_notify(T("Arcade mode: good luck!"));
+}
+
+void fe_arcade_stop(void)
+{
+    if (!arc.active) return;
+    arc.active = 0;
+    cheats_dips = arc.dips; cheats_devmode = arc.devmode; cheats_start_mission = arc.start_mission;
+    cheats_apply();
+    cpu_turbo = arc.turbo;
+    debug_enable(arc.debug);
+}
+
+void fe_arcade_result(uint32_t *score, uint64_t *frames, int *continues)
+{
+    *score = 0;
+    if (game_profile.score_p1)
+        for (int i = 0; i < 4; i++) {
+            uint8_t b = ng.ram[(game_profile.score_p1 + (uint32_t)i) & 0xFFFF];
+            *score = *score * 100 + (uint32_t)(b >> 4) * 10 + (b & 15);
+        }
+    *frames = arc.frames;
+    *continues = arc.used;
+}
+
+/* Arcade mode: a coin is a continue; without continues left the coin slot is closed. */
+static void arcade_coins(void)
+{
+    if (!arc.active) return;
+    uint8_t coin = (uint8_t)((ng.system[0] | ng.system[1]) & NG_COIN);
+    if (coin && !arc.coin_was) {                   /* a new press */
+        arc.blocking = arc.left == 0;
+        if (arc.blocking) fe_notify(T("No continues left"));
+        else {
+            if (arc.left > 0) arc.left--;
+            arc.used++;
+        }
+    }
+    arc.coin_was = coin;
+    if (arc.blocking) {
+        if (!coin) arc.blocking = 0;
+        ng.system[0] &= (uint8_t)~NG_COIN;
+        ng.system[1] &= (uint8_t)~NG_COIN;
+    }
+}
+
+/* Each frame in Arcade mode: coins (continues) and the end of the game. */
+static void arcade_frame(void)
+{
+    uint8_t s1 = ng.ram[0xFDB6], s2 = ng.ram[0xFDB7];
+    int playing = s1 == 1 || s1 == 2 || s2 == 1 || s2 == 2;
+    if (s1 == 1 || s2 == 1) arc.started = 1;
+    if (arc.started && playing) arc.frames++;
+    if (arc.started && !playing && !arc.over) {
+        arc.over = 1;
+        menu_arcade_results();
+    }
+}
+
+/* Mission mode: a new game that starts at mission m (0-based). */
+void fe_mission_start(int m)
+{
+    cheats_start_mission_once = m;
+    play_frame = 0;
+}
+
+/* Window size: s x 224 lines (the aspect's width). */
+void fe_window_size(int s)
+{
+    if (cfg.fullscreen) return;
+    int height = NG_HEIGHT * s;
+    int width = cfg.aspect == ASPECT_4_3 ? height * 4 / 3 : NG_WIDTH * s;
+    SDL_SetWindowSize(window, width, height);
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+}
+
+/* The largest window scale that fits the window's monitor. */
+int fe_max_window_scale(void)
+{
+    SDL_Rect r;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &r)) return 16;
+    int s = r.h / NG_HEIGHT;
+    while (s > 1 && (cfg.aspect == ASPECT_4_3 ? NG_HEIGHT * s * 4 / 3 : NG_WIDTH * s) > r.w) s--;
+    return s < 1 ? 1 : s > 16 ? 16 : s;
 }
 
 /* ------------------------------------------------------------------ drawing */
@@ -271,9 +431,9 @@ static SDL_FRect target_rect(int w, int h)
     double ar = cfg.aspect == ASPECT_4_3 ? 4.0 / 3.0 : (double)NG_WIDTH / NG_HEIGHT;
     double dw = w, dh = w / ar;
     if (dh > h) { dh = h; dw = h * ar; }
-    if (cfg.filter == FILTER_PIXEL && cfg.aspect == ASPECT_SQUARE) {
-        int s = (int)(dh / NG_HEIGHT);         /* exact integer scale if it fits */
-        if (s >= 1) { dw = NG_WIDTH * s; dh = NG_HEIGHT * s; }
+    if (cfg.integer_scale || (cfg.filter == FILTER_PIXEL && cfg.aspect == ASPECT_SQUARE)) {
+        int s = (int)(dh / NG_HEIGHT);         /* a whole multiple of 224 lines, if it fits */
+        if (s >= 1) { dh = NG_HEIGHT * s; dw = cfg.aspect == ASPECT_4_3 ? SDL_round(dh * 4 / 3) : NG_WIDTH * s; }
     }
     SDL_FRect r = {(float)((w - dw) / 2), (float)((h - dh) / 2), (float)dw, (float)dh};
     r.x = SDL_roundf(r.x); r.y = SDL_roundf(r.y);
@@ -286,7 +446,7 @@ static SDL_FRect draw_game(int w, int h)
     SDL_FRect d = target_rect(w, h);
     if (cfg.filter == FILTER_SHARP) {
         int s = (int)SDL_ceil(SDL_max(d.w / NG_WIDTH, d.h / NG_HEIGHT));
-        s = s < 1 ? 1 : s > 8 ? 8 : s;
+        s = s < 1 ? 1 : s > 24 ? 24 : s;               /* up to 8K (4320 lines: 19.3) */
         if (s != big_scale) {
             if (tex_big) SDL_DestroyTexture(tex_big);
             tex_big = SDL_CreateTexture(render, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
@@ -635,6 +795,11 @@ int window_run(const Options *o)
         if (!SDL_GetPathInfo(r, NULL) && SDL_GetPathInfo(old, NULL)) SDL_RenamePath(old, r);
         sounds_init(window, r);
     }
+    {
+        char r[1100];
+        snprintf(r, sizeof r, "%sprogress.ini", pref_dir);
+        progress_load(r);
+    }
     if (cfg.start_screen) menu_start();
 
     /* Audio: SDL converts from 55 555 Hz to the device rate. */
@@ -661,6 +826,7 @@ int window_run(const Options *o)
     long test_frame_count = 0;
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
+    int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -671,11 +837,22 @@ int window_run(const Options *o)
         test_sounds = !strcmp(extra, "sounds");
         test_play = !strcmp(extra, "play");
         test_rename = !strcmp(extra, "rename");
+        /* the start screen's Arcade mode / Mission mode pages, the results page, Settings > Video */
+        if (!strcmp(extra, "arcade")) test_start_item = 2;
+        if (!strcmp(extra, "missions")) test_start_item = 3;
+        if (!strcmp(extra, "resume")) test_start_item = 0;
+        if (!strncmp(extra, "mission", 7) && extra[7] >= '1' && extra[7] <= '8') test_mission = extra[7] - '0';
+        test_results = !strcmp(extra, "results");
+        /* Arcade mode with no continues from frame 1300, no inputs: the image when the results
+           page opens (or at the frame limit) */
+        test_arcade_run = !strcmp(extra, "arcaderun");
+        test_video = !strcmp(extra, "video");
+        if (test_video) test_menu = test_settings = 1;
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
 
-    int paused = 0, screenshots = 0;
+    int paused = 0, screenshots = 0, unfocused = 0;
     Uint64 next = SDL_GetTicksNS(), previous = next, accumulated = 0, start = next;
     float hz = monitor_rate();
     /* PD_QUIT_AFTER=seconds: quits on its own (real-time pacing measurement, with --trace). */
@@ -696,6 +873,30 @@ int window_run(const Options *o)
             }
         }
         if (test_frame_count && test_play && frames_shown == 1300) menu_navigate(4);   /* "Play" */
+        if (test_frame_count && test_start_item >= 0 && frames_shown == test_frame_count - 1) {
+            for (int i = fe_resume_available() ? 0 : 1; i < test_start_item; i++) menu_navigate(1);
+            menu_navigate(4);
+        }
+        if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
+        if (test_frame_count && test_mission && frames_shown == 1300) {      /* Mission mode, mission N */
+            for (int i = fe_resume_available() ? 0 : 1; i < 3; i++) menu_navigate(1);
+            menu_navigate(4);
+            for (int i = 1; i < test_mission; i++) menu_navigate(1);
+            menu_navigate(4);
+        }
+        if (test_frame_count && test_arcade_run && frames_shown == 1300) {
+            for (int i = fe_resume_available() ? 0 : 1; i < 2; i++) menu_navigate(1);
+            menu_navigate(4);                               /* Arcade mode */
+            menu_navigate(2);                               /* continues: 3 -> 0 */
+            menu_navigate(1);
+            menu_navigate(4);                               /* Start */
+        }
+        if (test_frame_count && test_arcade_run && arc.over && frames_shown < test_frame_count - 2)
+            test_frame_count = frames_shown + 2;
+        if (test_frame_count && test_video && frames_shown == test_frame_count - 1) {
+            for (int i = 0; i < 1; i++) menu_navigate(1);      /* Settings: Language, Video */
+            menu_navigate(4);
+        }
         if (test_frame_count && test_rename) {              /* rename the same effect twice */
             long f = test_frame_count - frames_shown;
             if (f == 400) { sounds_show(); sounds_navigate(3); sounds_navigate(7); }
@@ -724,6 +925,16 @@ int window_run(const Options *o)
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: cfg.fullscreen = 1; hz = monitor_rate(); break;
             case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: cfg.fullscreen = 0; hz = monitor_rate(); break;
             case SDL_EVENT_WINDOW_DISPLAY_CHANGED: hz = monitor_rate(); break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                if (cfg.focus_pause && !test_frame_count) {
+                    unfocused = 1;
+                    if (audio) SDL_PauseAudioStreamDevice(audio);
+                }
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                if (unfocused && audio) SDL_ResumeAudioStreamDevice(audio);
+                unfocused = 0;
+                break;
             default: break;
             }
         }
@@ -741,6 +952,12 @@ int window_run(const Options *o)
         previous = now;
         loops++;
         if (quit_after > 0 && (now - start) / 1e9 >= quit_after) quit = 1;
+        /* Fast-forward: Tab or the right trigger, x4 and silent (not in Arcade mode). */
+        const bool *keys = SDL_GetKeyboardState(NULL);
+        int fast = !arc.active && !menu_open() && !sounds_open() && !paused &&
+                   (keys[SDL_SCANCODE_TAB] || (pads[0] && SDL_GetGamepadAxis(pads[0], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000));
+        if (fast) frames *= 4;
+        if (unfocused) frames = 0;                    /* paused while the window is not active */
         for (int c = 0; c < frames; c++) {
             if (sounds_open()) {
                 sounds_frame();
@@ -755,6 +972,9 @@ int window_run(const Options *o)
                 cheats_frame();
                 debug_frame();
                 rumble_frame();
+                int unlocked = progress_frame();
+                if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
+                if (arc.active) arcade_frame();
                 step = 0;
             }
         }
@@ -770,7 +990,9 @@ int window_run(const Options *o)
         } else if (audio) {
             SDL_SetAudioStreamFrequencyRatio(audio, 1.0f);
         }
-        if (audio) {
+        if (audio && (fast || unfocused)) {
+            while (ng_audio_read(samples, 4096) > 0) {}   /* fast-forward is silent */
+        } else if (audio) {
             uint32_t n = ng_audio_read(samples, 4096);
             /* If the device falls behind (more than ~150 ms queued), the audio is dropped so
                latency does not build up; the video sets the pace at 59.1856 Hz. */
@@ -795,6 +1017,8 @@ int window_run(const Options *o)
         debug_draw(render, game, w, h, cfg.turbo);
         if (sounds_open()) sounds_draw(render, w, h);
         else menu_draw(render, w, h);
+        if (fast) fe_notify(T("Fast forward"));
+        if (unfocused) fe_notify(T("Paused (window not active)"));
         draw_notices(w, h);
         if (test_frame_count && ++frames_shown >= test_frame_count) {
             SDL_Surface *s = SDL_RenderReadPixels(render, NULL);
@@ -812,6 +1036,8 @@ int window_run(const Options *o)
     }
 
     sounds_close();                    /* SRAM and state go back to being the game's */
+    if (!arc.active && !menu_game_runs() && (!test_frame_count || getenv("PD_PREF")))
+        resume_save();                 /* "Continue" next time */
     if (!o->empty_sram) sram_save();
     config_save(&cfg, cfg_path);
     if (ng_trace) {

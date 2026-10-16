@@ -17,4 +17,7 @@ int menu_capturing(void);
 void menu_capture_key(SDL_Scancode sc);   /* Esc finishes, Del keeps the current one */
 void menu_capture_button(SDL_GamepadButton b);
 
+/* Arcade mode: the game is over, the results page opens (window.c). */
+void menu_arcade_results(void);
+
 #endif

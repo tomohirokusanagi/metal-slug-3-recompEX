@@ -2,6 +2,8 @@
 #ifndef FRONTEND_H
 #define FRONTEND_H
 
+#include <stdint.h>
+
 #include "config.h"
 
 extern Config cfg;
@@ -18,5 +20,18 @@ void fe_service(void);                  /* test button: BIOS service menu */
 void fe_apply_blood(void);
 void fe_dev_menu(void);                 /* the game's hidden developer menu (F4) */
 void fe_quit(void);
+/* Continue where you left off: the game saved on quit (resume.bin). */
+int fe_resume_available(void);
+int fe_resume(void);
+/* Arcade mode (continues: -1 = infinite) and its results. */
+void fe_arcade_start(int continues);
+void fe_arcade_stop(void);
+int fe_arcade_active(void);
+void fe_arcade_result(uint32_t *score, uint64_t *frames, int *continues);
+/* Mission mode: a new game that starts at mission m (0-based). */
+void fe_mission_start(int m);
+/* Window size: s x 224 lines; the largest that fits the monitor. */
+void fe_window_size(int s);
+int fe_max_window_scale(void);
 
 #endif

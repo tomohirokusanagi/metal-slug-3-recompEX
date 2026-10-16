@@ -26,6 +26,7 @@ typedef struct {
     int filter;                          /* FILTER_* */
     int scanlines;
     int vsync;                           /* vertical sync with the monitor */
+    int integer_scale;                   /* the game image at a whole multiple of 224 lines */
     /* audio */
     int volume;                         /* 0-100 */
     /* game */
@@ -40,6 +41,7 @@ typedef struct {
     int start_screen;                 /* show the start menu when the game opens */
     int blood;                          /* 0 = as set in the service menu; 1 = always red */
     int language;                        /* LANG_* (lang.h): frontend language */
+    int focus_pause;                     /* pause while the window is not active */
     /* controls: [player][action] */
     SDL_Scancode key[2][ACT_COUNT];
     SDL_GamepadButton button[2][ACT_COUNT];

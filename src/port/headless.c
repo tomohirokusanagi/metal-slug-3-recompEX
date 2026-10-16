@@ -22,6 +22,7 @@
 #include "dispatcher.h"
 #include "neogeo.h"
 #include "cheats.h"
+#include "progress.h"
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
@@ -650,6 +651,9 @@ int headless_run(const Options *o)
     if (o->script && script_load(o->script) != 0) return 2;
     if (o->inputs && inputs_load(o->inputs) != 0) return 2;
     instr_trace_init();
+    /* PD_PROGRESS=file: mission mode progress kept there (progress.c), unlocks printed. */
+    const char *progress_file = getenv("PD_PROGRESS");
+    if (progress_file) progress_load(progress_file);
     if (getenv("PD_SPAWN_POKES")) cheats_spawn_log = fopen(getenv("PD_SPAWN_POKES"), "w");
     if (getenv("PD_WATCH_W")) ng_watch_write = (uint32_t)strtoul(getenv("PD_WATCH_W"), NULL, 16) & 0xFFFFFE;
     if (getenv("PD_TRACE_READS")) {
@@ -667,6 +671,10 @@ int headless_run(const Options *o)
         ng_run_frame();
         pokes_apply();
         cheats_frame();
+        if (progress_file) {
+            int m = progress_frame();
+            if (m) printf("mission %d unlocked at frame %llu\n", m, (unsigned long long)ng.frames - 1);
+        }
         count_end_frame();
         dump_sprites();
         capture_sprites();

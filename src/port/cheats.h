@@ -20,6 +20,9 @@
 extern uint16_t cheats_dips;             /* debug dips forced on (game_profile.dips; session only) */
 extern int cheats_devmode;               /* developer mode (cfg.devmode) */
 extern int cheats_start_mission;         /* 0 = normal; n = new games start at mission n + 1 */
+/* Mission mode: the next new game starts at this mission (0-based; -1 = none), then it goes back
+   to -1. Takes precedence over cheats_start_mission. */
+extern int cheats_start_mission_once;
 /* Research and tests (headless PD_SPAWN_POKES): each spawn writes the RAM bytes it changed there,
    as PD_POKE entries, so that a MAME run can make the same change at the same frame. */
 extern FILE *cheats_spawn_log;

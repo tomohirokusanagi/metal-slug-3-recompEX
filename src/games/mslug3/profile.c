@@ -108,6 +108,11 @@ const GameProfile game_profile = {
      * saved mission through the same setter (0xED9F4). Missions 0-4 (5 and up: demo scenes). */
     .start_mission = 0x10ED7Au,
     .missions = 5,
+    /* Current mission: the mission controller's $70 (0x10039C + 0x70), written at the start of a
+     * mission (0xED116) and by the next-mission step at its end (0xED70C); 8 in the attract demo.
+     * Player 1's score: 0x10ED18, 8 BCD digits (as shown on the HUD). */
+    .mission_now = 0x10040Cu,
+    .score_p1 = 0x10ED18u,
 
     /* Debug dips (word 0x10F000): only with the BIOS development mode (0x10FE80); the game copies
      * the mode to 0x10F002 ($7002(a5), 0x36B7C) and its pause code checks the copy. Forced for the

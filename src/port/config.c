@@ -51,6 +51,7 @@ void config_defaults(Config *c)
     c->rumble = 70;
     c->vsync = 1;
     c->start_screen = 1;
+    c->focus_pause = 1;
     static const SDL_Scancode t1[ACT_COUNT] = {
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
         SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_1, SDL_SCANCODE_5,
@@ -135,7 +136,7 @@ int config_load(Config *c, const char *path)
         char *k = trim(l), *v = trim(eq + 1);
         int j;
         if (!strcmp(section, "video")) {
-            if (is_key(k, "scale", "escala")) c->scale = integer(v, 1, 10, c->scale);
+            if (is_key(k, "scale", "escala")) c->scale = integer(v, 1, 16, c->scale);
             else if (is_key(k, "fullscreen", "pantalla_completa")) c->fullscreen = integer(v, 0, 1, c->fullscreen);
             else if (is_key(k, "aspect", "aspecto"))
                 c->aspect = lookup(ASPECT_NAME, ASPECT_NAME_OLD, ASPECT_COUNT, v, c->aspect);
@@ -143,6 +144,7 @@ int config_load(Config *c, const char *path)
                 c->filter = lookup(FILTER_NAME, FILTER_NAME_OLD, FILTER_COUNT, v, c->filter);
             else if (!strcmp(k, "scanlines")) c->scanlines = integer(v, 0, 1, c->scanlines);
             else if (!strcmp(k, "vsync")) c->vsync = integer(v, 0, 1, c->vsync);
+            else if (!strcmp(k, "integer_scale")) c->integer_scale = integer(v, 0, 1, c->integer_scale);
         } else if (!strcmp(section, "audio")) {
             if (is_key(k, "volume", "volumen")) c->volume = integer(v, 0, 100, c->volume);
         } else if (!strcmp(section, "game") || !strcmp(section, "juego")) {
@@ -160,6 +162,7 @@ int config_load(Config *c, const char *path)
             else if (is_key(k, "rumble", "vibracion")) c->rumble = integer(v, 0, 100, c->rumble);
             else if (is_key(k, "start_screen", "pantalla_inicio")) c->start_screen = integer(v, 0, 1, c->start_screen);
             else if (is_key(k, "blood", "sangre")) c->blood = integer(v, 0, 1, c->blood);
+            else if (!strcmp(k, "focus_pause")) c->focus_pause = integer(v, 0, 1, c->focus_pause);
             else if (is_key(k, "language", "idioma"))
                 c->language = lookup(LANGUAGE_NAME, NULL, LANG_COUNT, v, c->language);
         } else if ((j = player_section(section, "keyboard")) >= 0 || (j = player_section(section, "teclado")) >= 0) {
@@ -186,7 +189,9 @@ int config_save(const Config *c, const char *path)
     fprintf(f, "; filter: sharp (even pixels with soft edges), smooth or pixel\nfilter=%s\nscanlines=%d\n\n",
             FILTER_NAME[c->filter], c->scanlines);
     fprintf(f, "; vsync: 1 = synced to the monitor (no tearing), 0 = exact board timing\n"
-               "vsync=%d\n\n", c->vsync);
+               "vsync=%d\n", c->vsync);
+    fprintf(f, "; integer_scale: 1 = the image at a whole multiple of 224 lines (sharpest on 4K/8K)\n"
+               "integer_scale=%d\n\n", c->integer_scale);
     fprintf(f, "[audio]\nvolume=%d\n\n", c->volume);
     fprintf(f, "[game]\n; turbo: 0 = like the original (with slowdown), 1 = 68000 at 2x, 2 = at 4x\n");
     fprintf(f, "turbo=%d\nslot=%d\nroms=%s\n", c->turbo, c->slot, c->roms);
@@ -202,6 +207,8 @@ int config_save(const Config *c, const char *path)
             c->start_screen);
     fprintf(f, "; blood: 0 = as set in the service menu (BLOOD, off in the US), 1 = always red\n"
                "blood=%d\n", c->blood);
+    fprintf(f, "; focus_pause: 1 = the game pauses while the window is not active\nfocus_pause=%d\n",
+            c->focus_pause);
     fprintf(f, "; language: menu language, en (English) or es (Spanish)\nlanguage=%s\n",
             LANGUAGE_NAME[c->language]);
     for (int j = 0; j < 2; j++) {

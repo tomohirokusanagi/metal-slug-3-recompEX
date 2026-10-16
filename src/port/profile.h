@@ -87,6 +87,10 @@ typedef struct {
        later. missions = 0: not supported. */
     uint32_t start_mission;
     uint32_t missions;
+    /* Mission and Arcade modes (progress.c, window.c): the current mission byte (0-based; the
+       game's "next mission" step makes it n + 1) and player 1's score (4 bytes, BCD). */
+    uint32_t mission_now;
+    uint32_t score_p1;
     ProfileDips dips;
     /* Player table layout: a field is at player_table + offset + player * stride. Metal Slug X
        interleaves both players (stride 1 for bytes, 2 for words); Metal Slug 3 has a block per

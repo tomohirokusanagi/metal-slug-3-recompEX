@@ -19,11 +19,17 @@
 #include "lang.h"
 #include "logo.h"
 #include "profile.h"
+#include "progress.h"
 #include "sounds.h"
 
 enum {
     OP_PLAY, OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_BACK_TO_START,
     OP_QUIT,
+    /* start screen modes */
+    OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_ARC_CONTINUES, OP_ARC_START,
+    OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE,
+    OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
+    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE,
     /* settings */
     OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS,
     OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
@@ -45,13 +51,17 @@ typedef struct { const char *title; const int *op; int n; } Page;
     static const int name##_op[] = {__VA_ARGS__}; \
     static const Page name = {title, name##_op, (int)(sizeof name##_op / sizeof(int))}
 
-PAGE(P_START, "", OP_PLAY, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_QUIT);
+PAGE(P_START, "", OP_RESUME, OP_PLAY, OP_ARCADE, OP_MISSIONS, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS, OP_QUIT);
+PAGE(P_ARCADE, "ARCADE", OP_ARC_CONTINUES, OP_ARC_START);
+PAGE(P_MISSIONS, "MISSIONS", OP_MISSION_1, OP_MISSION_1 + 1, OP_MISSION_1 + 2, OP_MISSION_1 + 3, OP_MISSION_1 + 4,
+     OP_MISSION_1 + 5, OP_MISSION_1 + 6, OP_MISSION_1 + 7);
+PAGE(P_RESULTS, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE);
 PAGE(P_PAUSE, "PAUSE", OP_CONTINUE, OP_SAVE, OP_LOAD, OP_SETTINGS, OP_SOUNDS, OP_EXTRAS,
      OP_BACK_TO_START, OP_QUIT);
 PAGE(P_SETTINGS, "SETTINGS", OP_LANGUAGE, OP_VIDEO, OP_AUDIO, OP_GAME, OP_CONTROLS);
-PAGE(P_VIDEO, "VIDEO", OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES);
+PAGE(P_VIDEO, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES);
 PAGE(P_AUDIO, "AUDIO", OP_VOLUME, OP_RUMBLE);
-PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN);
+PAGE(P_GAME, "GAME", OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN, OP_FOCUS_PAUSE);
 PAGE(P_CONTROLS, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
 PAGE(P_EXTRAS, "EXTRAS", OP_CHEATS, OP_DEBUG_PAGE, OP_DEBUG, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES, OP_SOLDIER, OP_FORM,
@@ -61,6 +71,9 @@ PAGE(P_DEBUG, "DEBUG", OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP
 
 /* Cheat selections (session only). */
 static int cheat_player, cheat_weapon = 5, cheat_lives = 9, cheat_vehicle;
+/* Arcade mode continues: 0, 3, 5 or infinite. */
+static const int ARC_CONTINUES[4] = {0, 3, 5, -1};
+static int arc_choice = 1;
 
 /* The selected player's form in the profile's list; any other form (normal with a weapon, a
    suit) shows as the first one, normal. */
@@ -89,6 +102,7 @@ static void open_page(const Page *p)
 }
 
 void menu_start(void) { open_page(&P_START); }
+void menu_arcade_results(void) { open_page(&P_RESULTS); }
 void menu_pause(void) { open_page(&P_PAUSE); }
 int menu_open(void) { return m.level >= 0; }
 int menu_game_runs(void) { return m.level >= 0 && m.stack[0] == &P_START; }
@@ -171,12 +185,32 @@ static const char *label_en(int op)
     case OP_PA_POINT: return "PA point";
     case OP_PAUSE_ANY: return "Pause anywhere";
     case OP_SERVICE: return "Service menu";
+    case OP_RESUME: return "Continue";
+    case OP_ARCADE: return "Arcade mode";
+    case OP_MISSIONS: return "Mission mode";
+    case OP_ARC_CONTINUES: return "Continues";
+    case OP_ARC_START: return "Start";
+    case OP_RES_SCORE: return "Score";
+    case OP_RES_TIME: return "Time";
+    case OP_RES_CONT: return "Continues used";
+    case OP_RES_DONE: return "Back to start screen";
+    case OP_INTEGER: return "Integer scale";
+    case OP_WINDOW_SIZE: return "Window size";
+    case OP_FOCUS_PAUSE: return "Pause when inactive";
     case OP_RESET: return "Reset the machine";
     default: return "?";
     }
 }
 
-static const char *label(int op) { return T(label_en(op)); }
+static const char *label(int op)
+{
+    if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) {
+        static char b[32];
+        snprintf(b, sizeof b, T("Mission %d"), op - OP_MISSION_1 + 1);
+        return b;
+    }
+    return T(label_en(op));
+}
 
 /* Debug dips behind each switch (the game profile's; 0 = the game has none). */
 static uint16_t dip_of(int op)
@@ -225,6 +259,24 @@ static void value(int op, char *b, size_t n)
     case OP_AUTO_SPEED: snprintf(b, n, "%s", SPEED[cfg.auto_speed]); break;
     case OP_START_SCREEN: snprintf(b, n, "%s", T(cfg.start_screen ? "Yes" : "No")); break;
     case OP_DEBUG: snprintf(b, n, "%s", T(debug_enabled() ? "Yes" : "No")); break;
+    case OP_INTEGER: snprintf(b, n, "%s", T(cfg.integer_scale ? "Yes" : "No")); break;
+    case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
+    case OP_WINDOW_SIZE: snprintf(b, n, "< x%d >", cfg.scale); break;
+    case OP_ARC_CONTINUES:
+        if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "< %s >", T("Infinite"));
+        else snprintf(b, n, "< %d >", ARC_CONTINUES[arc_choice]);
+        break;
+    case OP_RES_SCORE: case OP_RES_TIME: case OP_RES_CONT: {
+        uint32_t score;
+        uint64_t frames;
+        int used;
+        fe_arcade_result(&score, &frames, &used);
+        unsigned s = (unsigned)(frames * 10000 / 591856);       /* 59.1856 frames per second */
+        if (op == OP_RES_SCORE) snprintf(b, n, "%u", (unsigned)score);
+        else if (op == OP_RES_TIME) snprintf(b, n, "%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60);
+        else snprintf(b, n, "%d", used);
+        break;
+    }
     case OP_START_MISSION: {
         char mission[32];
         snprintf(mission, sizeof mission, T("Mission %d"), cheats_start_mission + 1);
@@ -246,7 +298,10 @@ static void value(int op, char *b, size_t n)
     case OP_CHEATS: case OP_DEBUG_PAGE:
         snprintf(b, n, ">");
         break;
-    default: break;
+    default:
+        if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST && op - OP_MISSION_1 >= progress_unlocked())
+            snprintf(b, n, "%s", T("Locked"));
+        break;
     }
 }
 
@@ -278,6 +333,13 @@ static const char *help_en(int op)
     case OP_PA_POINT: return "Marks a reference point used by the developers";
     case OP_CPU_METER: return "The screen darkens while the 68000 is busy";
     case OP_START_SCREEN: return "Show this menu when the game opens";
+    case OP_RESUME: return "Back to the game you left when you quit";
+    case OP_ARCADE: return "A whole game like the arcade: no saving, cheats or fast-forward";
+    case OP_MISSIONS: return "Start at a mission; each one unlocks the next";
+    case OP_ARC_CONTINUES: return "Each coin (5) after the first one is a continue";
+    case OP_INTEGER: return "Sharpest pixels at any resolution (4K, 8K): black borders may appear";
+    case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
+    case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
     default: return "";
     }
 }
@@ -304,9 +366,16 @@ static int available(int op)
     case OP_DEVMODE: return g->devmode_word != 0;
     case OP_DEV_MENU: return g->devmode_word != 0 && g->dev_menu;
     case OP_BLOOD: return g->blood_word != 0;
-    case OP_CHEATS: { int o[32]; return page_ops(&P_CHEATS, o) > 0; }
-    case OP_DEBUG_PAGE: { int o[32]; return page_ops(&P_DEBUG, o) > 0; }
-    default: return 1;
+    case OP_CHEATS: { int o[32]; return !fe_arcade_active() && page_ops(&P_CHEATS, o) > 0; }
+    case OP_SAVE: case OP_LOAD: case OP_DEBUG: case OP_TURBO: case OP_SERVICE: case OP_RESET:
+        return !fe_arcade_active();
+    case OP_RESUME: return fe_resume_available();
+    case OP_MISSIONS: return progress_supported();
+    case OP_WINDOW_SIZE: return !cfg.fullscreen;
+    case OP_DEBUG_PAGE: { int o[32]; return !fe_arcade_active() && page_ops(&P_DEBUG, o) > 0; }
+    default:
+        if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) return op - OP_MISSION_1 < (int)g->missions;
+        return 1;
     }
 }
 
@@ -343,7 +412,20 @@ static void do_action(int op, int d)
     case OP_SETTINGS: if (!d) push_page(&P_SETTINGS); break;
     case OP_SOUNDS: if (!d) sounds_show(); break;
     case OP_EXTRAS: if (!d) push_page(&P_EXTRAS); break;
-    case OP_BACK_TO_START: if (!d) { fe_reset(); menu_start(); } break;
+    case OP_BACK_TO_START: case OP_RES_DONE: if (!d) { fe_arcade_stop(); fe_reset(); menu_start(); } break;
+    case OP_RESUME: if (!d && fe_resume()) close_menu(); break;
+    case OP_ARCADE: if (!d) push_page(&P_ARCADE); break;
+    case OP_MISSIONS: if (!d) push_page(&P_MISSIONS); break;
+    case OP_ARC_CONTINUES: arc_choice = cycle(arc_choice, d ? d : 1, 4); break;
+    case OP_ARC_START: if (!d) { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); } break;
+    case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
+    case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
+    case OP_WINDOW_SIZE: {
+        int max = fe_max_window_scale();
+        cfg.scale = d ? cycle(cfg.scale - 1, d, max) + 1 : cfg.scale % max + 1;
+        fe_window_size(cfg.scale);
+        break;
+    }
     case OP_QUIT: if (!d) fe_quit(); break;
     case OP_VIDEO: if (!d) push_page(&P_VIDEO); break;
     case OP_AUDIO: if (!d) push_page(&P_AUDIO); break;
@@ -418,7 +500,13 @@ static void do_action(int op, int d)
     case OP_DEV_MENU: if (!d) { close_menu(); fe_dev_menu(); } break;
     case OP_SERVICE: if (!d) { close_menu(); fe_service(); } break;
     case OP_RESET: if (!d) { close_menu(); fe_reset(); } break;
-    default: break;
+    default:
+        if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST && !d) {
+            int k = op - OP_MISSION_1;
+            if (k >= progress_unlocked()) fe_notify(T("Complete mission %d first"), k);
+            else { close_menu(); fe_mission_start(k); }
+        }
+        break;
     }
 }
 
@@ -498,7 +586,8 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     if (at_start && m.level == 0 && logo) {
         float lw, lh;
         SDL_GetTextureSize(logo, &lw, &lh);
-        float e = SDL_min(250 / lw, 116 / lh);                /* the title logo, full width */
+        int many = page_ops(p, (int[32]){0}) > 6;              /* smaller with more options */
+        float e = SDL_min((many ? 190 : 250) / lw, (many ? 84 : 116) / lh);   /* the title logo */
         SDL_FRect d = {SDL_roundf(cx - lw * e / 2), 6, lw * e, lh * e};
         SDL_RenderTexture(r, logo, NULL, &d);
         y = d.y + d.h + 14;
