@@ -401,6 +401,15 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
 bossbar 3703: boss 1007BC 0/5000 dead"
                 FAIL_REGULAR_EXPRESSION "enemy")
         endif()
+        # Progress (progress.c): the last mission's step completes the game (Boss Rush's unlock, in
+        # Arcade or Mission mode), from the section before the final boss.
+        if(EXISTS "${boss}/bot_spray_d.txt")
+            add_test(NAME mslug3_progress_game_completed
+                     COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 8000 --script ${boss}/bot_spray_d.txt)
+            set_tests_properties(mslug3_progress_game_completed PROPERTIES LABELS mslug3
+                ENVIRONMENT "PD_PROGRESS=${CMAKE_CURRENT_BINARY_DIR}/mslug3_progress_completed.ini;PD_DEVMODE=1;PD_DIPS=8009;PD_POKE=2400,10ED7A,4\;2400,10ED7B,D"
+                PASS_REGULAR_EXPRESSION "game completed at frame 5295")
+        endif()
         # Boss Rush (bossrush.c): every boss in a row in one game, with the "D kills every enemy" dip
         # and a bot that walks right: each boss section leads to the next, the last to the ending.
         if(EXISTS "${boss}/bot_long_d.txt")

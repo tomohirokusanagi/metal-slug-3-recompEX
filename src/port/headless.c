@@ -682,6 +682,7 @@ int headless_run(const Options *o)
         if (progress_file) {
             int m = progress_frame();
             if (m) printf("mission %d unlocked at frame %llu\n", m, (unsigned long long)ng.frames - 1);
+            if (progress_take_completed()) printf("game completed at frame %llu\n", (unsigned long long)ng.frames - 1);
         }
         /* PD_SAVE_STATE=frame,file: the machine's state when that frame ends (window checks load
            it with PD_LOAD_STATE). */

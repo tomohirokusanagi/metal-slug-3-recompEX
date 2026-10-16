@@ -485,7 +485,8 @@ static int available(int op)
     case OP_DEV_MENU: return profile_supported() && g->devmode_word != 0 && g->dev_menu;
     case OP_BLOOD: return g->blood_word != 0;
     case OP_CHEATS: { int o[32]; return !fe_arcade_active() && page_ops(&P_CHEATS, o) > 0; }
-    case OP_SAVES: case OP_SAVE: case OP_LOAD: case OP_DEBUG: case OP_TURBO: case OP_SERVICE: case OP_RESET:
+    case OP_TURBO: return !fe_arcade_active() || fe_rush_mode();       /* Boss Rush keeps it */
+    case OP_SAVES: case OP_SAVE: case OP_LOAD: case OP_DEBUG: case OP_SERVICE: case OP_RESET:
     case OP_DEBUG_PAGE:
         return !fe_arcade_active();
     case OP_RESUME: return fe_resume_available();
@@ -548,7 +549,11 @@ static void do_action(int op, int d)
         else { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); }
         break;
     case OP_MISSIONS: if (!d) push_page(&P_MISSIONS); break;
-    case OP_BOSS_RUSH: if (!d) { close_menu(); fe_rush_start(); } break;
+    case OP_BOSS_RUSH:
+        if (d) break;
+        if (!progress_rush_unlocked()) fe_notify(T("Complete the game in Arcade or Mission mode first"));
+        else { close_menu(); fe_rush_start(); }
+        break;
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
@@ -1170,7 +1175,7 @@ static void draw_modes(const Page *p)
         x0 = (VW - n * cw - gap * (n - 1)) / 2;
     }
     for (int i = 0; i < n; i++) {
-        int op = ops[i], s = i == m.sel[m.level], locked = 0;
+        int op = ops[i], s = i == m.sel[m.level], locked = op == OP_BOSS_RUSH && !progress_rush_unlocked();
         float x = x0 + i * (cw + gap);
         add_hit(x, y, cw, ch, HIT_ITEM, i, 0);
         fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
@@ -1190,7 +1195,8 @@ static void draw_modes(const Page *p)
         }
         if (locked) {
             lock_icon(cx, cy - 14, 44, C_DIM);
-            text_c(UI_SEMIBOLD, 14, 2, cx, cy + 34, C_DIM, up(T("Coming soon")));
+            /* a mode: masculine in Spanish ("Locked" is the missions', feminine) */
+            text_c(UI_SEMIBOLD, 14, 2, cx, cy + 34, C_DIM, up(cfg.language == LANG_ES ? "Bloqueado" : "Locked"));
         } else {
             text_c(UI_SEMIBOLD, 13, 2, cx, cy - 46, C_MUTED, small);
             float size = 58, w = ui_text_width(UI_STENCIL, size, 1, big);
@@ -1206,7 +1212,8 @@ static void draw_modes(const Page *p)
         const char *name = up(label(op));
         text(UI_STENCIL, fit(UI_STENCIL, 28, 1, name, cw - 40), 1, x + 20, y + art + 36,
              locked ? C_DIM : s ? C_ACCENT : C_TEXT, name);
-        wrap(UI_REGULAR, 16, x + 20, y + art + 64, cw - 40, 23, locked ? C_DIM : C_BODY, help(op));
+        wrap(UI_REGULAR, 16, x + 20, y + art + 64, cw - 40, 23, locked ? C_DIM : C_BODY,
+             locked ? T("Complete the game in Arcade or Mission mode to unlock it.") : help(op));
         char rec[64] = "";
         if (op == OP_ARCADE && records_supported() && records_arcade_score())
             snprintf(rec, sizeof rec, "%u", (unsigned)records_arcade_score());

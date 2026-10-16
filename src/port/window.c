@@ -75,6 +75,7 @@ static unsigned auto_phase[2];
 /* Presses seen as events since the last frame: a key pressed and released between two frames
    still counts for one frame (the keyboard and gamepad states are only read once per frame). */
 static uint8_t latched[2][ACT_COUNT];
+static int mission_game;                      /* the game was started from Mission mode */
 static int play_frame = -1;                  /* "Play": frames since requested (-1 = no) */
 static uint64_t power_on_frame;               /* ng.frames at the last reset */
 #define READY_FRAMES 900                      /* from power-on to the attract mode (title ~680) */
@@ -262,7 +263,7 @@ static float volume_gain(void)
     return v * v * v;
 }
 void fe_apply_volume(void) { if (audio) SDL_SetAudioStreamGain(audio, volume_gain()); }
-void fe_play(void) { play_frame = 0; }
+void fe_play(void) { play_frame = 0; mission_game = 0; }
 void fe_service(void) { test_frames = 30; }
 
 /* Red blood: the game reads its BLOOD option as on (profile.h). */
@@ -412,6 +413,7 @@ static struct {
     int devmode, start_mission, turbo, debug;
     uint8_t coin_was, blocking;
     int rush, cleared;                        /* Boss Rush */
+    int slowdown_off;                         /* Boss Rush with the slowdown off: no record */
 } arc;
 
 int fe_arcade_active(void) { return arc.active; }
@@ -420,6 +422,7 @@ void fe_arcade_start(int continues)
 {
     memset(&arc, 0, sizeof arc);
     arc.active = 1;
+    mission_game = 0;
     arc.left = continues;                     /* -1: infinite */
     arc.dips = cheats_dips; arc.devmode = cheats_devmode; arc.start_mission = cheats_start_mission;
     arc.turbo = cpu_turbo; arc.debug = debug_enabled();
@@ -435,6 +438,7 @@ void fe_rush_start(void)
 {
     fe_arcade_start(0);
     arc.rush = 1;
+    cpu_turbo = cfg.turbo;                    /* Boss Rush keeps the Slowdown option */
     bossrush_start();
     fe_notify(T("Boss Rush: good luck!"));
 }
@@ -452,7 +456,7 @@ void fe_arcade_stop(void)
 {
     if (!arc.active) return;
     arc.active = 0;
-    if (arc.rush) bossrush_stop();
+    if (arc.rush) { bossrush_stop(); arc.turbo = cfg.turbo; }
     cheats_dips = arc.dips; cheats_devmode = arc.devmode; cheats_start_mission = arc.start_mission;
     cheats_apply();
     cpu_turbo = arc.turbo;
@@ -494,19 +498,22 @@ static void arcade_frame(void)
     int playing = s1 == 1 || s1 == 2 || s2 == 1 || s2 == 2;
     if (s1 == 1 || s2 == 1) arc.started = 1;
     if (arc.started && playing && !arc.over) arc.frames++;
+    if (arc.rush && cpu_turbo) arc.slowdown_off = 1;
     if (arc.rush && !arc.over) {
         int r = bossrush_frame();
         if (r == BR_NEXT) fe_notify(T("Next boss: %d/%d"), bossrush_defeated() + 1, bossrush_total());
         if (r == BR_CLEARED) {                        /* the last boss fell: the ending follows */
             arc.over = arc.cleared = 1;
-            if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 1)) fe_notify(T("New record!"));
+            if (arc.slowdown_off) fe_notify(T("Not recorded: slowdown off"));
+            else if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 1)) fe_notify(T("New record!"));
             menu_arcade_results();
         }
     }
     if (arc.started && !playing && !arc.over) {
         arc.over = 1;
         if (arc.rush) {
-            if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 0)) fe_notify(T("New record!"));
+            if (arc.slowdown_off) fe_notify(T("Not recorded: slowdown off"));
+            else if (records_rush(bossrush_defeated(), (uint32_t)arc.frames, 0)) fe_notify(T("New record!"));
             bossrush_stop();
         } else {
             int mission = game_profile.mission_now ? ng.ram[game_profile.mission_now & 0xFFFF] + 1 : 0;
@@ -520,6 +527,7 @@ static void arcade_frame(void)
 /* Mission mode: a new game that starts at mission m (0-based). */
 void fe_mission_start(int m)
 {
+    mission_game = 1;
     cheats_start_mission_once = m;
     play_frame = 0;
 }
@@ -1205,6 +1213,12 @@ int window_run(const Options *o)
                 /* Boss Rush skips missions: no unlocks, no mission records */
                 int unlocked = arc.rush && arc.active ? 0 : progress_frame();
                 if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
+                /* the game completed in Arcade or Mission mode unlocks Boss Rush */
+                if (progress_take_completed() && ((arc.active && !arc.rush) || mission_game) &&
+                    bossrush_supported() && !progress_rush_unlocked()) {
+                    progress_unlock_rush();
+                    fe_notify(T("Boss Rush unlocked!"));
+                }
                 bossbar_frame();
                 if (arc.rush && arc.active) records_invalidate();
                 RecordEvent rec;

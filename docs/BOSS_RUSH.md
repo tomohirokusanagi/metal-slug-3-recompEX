@@ -161,8 +161,15 @@ interrupted PC at every VBlank), `tools/mame/cycles.lua` traces against the port
 ## Stage 3: Boss Rush
 
 `src/port/bossrush.c`, Game modes > Boss Rush (Metal Slug 3; the card is hidden without the
-profile's `rush` list). Arcade mode's rules (no saving, cheats, debug options, slowdown changes or
-fast-forward) with one credit: the game over ends the run.
+profile's `rush` list). Arcade mode's rules (no saving, cheats, debug options or fast-forward)
+with one credit: the game over ends the run.
+
+- **Unlocked** by completing the game (the last mission's step, 4 -> 5 when the final boss falls,
+  `progress_take_completed`) in Arcade mode or Mission mode (any start mission: its missions are
+  unlocked by completing the earlier ones); "Play" does not count. Saved as `boss_rush=1` in
+  `progress.ini`; test `mslug3_progress_game_completed`.
+- **Slowdown:** unlike Arcade mode, Boss Rush keeps the "Slowdown" option (Settings > Game, also
+  from its pause); a run with the slowdown off is not recorded.
 
 - **No save states:** the game itself goes from one boss to the next. The new game starts at the
   first boss's section like Mission mode (`cheats_start_section_once` with the start mission).
