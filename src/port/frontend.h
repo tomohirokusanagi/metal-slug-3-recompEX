@@ -25,6 +25,7 @@ void fe_quit(void);
 /* Continue where you left off: the game saved on quit (resume.bin). */
 int fe_resume_available(void);
 int fe_resume(void);
+void fe_back_to_start(void);            /* saves the game for "Continue", ends Arcade mode, resets */
 /* What the "Continue" panel shows (resume.ini, resume.png); 0 / NULL when there is none.
    mission: 1-based, 0 = unknown; saved: SDL_Time (0 = unknown). */
 typedef struct { int mission; uint32_t score; long long saved; } FeResumeInfo;

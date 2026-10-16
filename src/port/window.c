@@ -298,8 +298,12 @@ void fe_reset(void)
 }
 
 /* ------------------------------------------------------------------ continue where you left off */
-/* On quit, a game in progress (not the start screen, not Arcade mode) is saved to resume.bin; the
-   start screen then offers "Continue". */
+/* A game in progress (a player playing or in the continue countdown; not Arcade mode) is saved to
+   resume.bin: every minute of play, when a mission is unlocked, when going back to the start screen
+   and on quit. The start screen then offers "Continue". Window tests write it only with PD_PREF. */
+static int resume_writes = 1;
+static uint64_t resume_next;                    /* ng.frames of the next autosave */
+#define RESUME_EVERY 3551                       /* about one minute (59.1856 frames per second) */
 static void resume_path(char *r, size_t n) { snprintf(r, n, "%sresume.bin", pref_dir); }
 
 int fe_resume_available(void)
@@ -348,6 +352,9 @@ static int resume_thumb_tried;
 
 static void resume_save(void)
 {
+    if (resume_thumb) { SDL_DestroyTexture(resume_thumb); resume_thumb = NULL; }
+    resume_thumb_tried = 0;                       /* the "Continue" panel shows the new one */
+    resume_next = ng.frames + RESUME_EVERY;
     size_t size;
     uint8_t *d = ng_state_save(&size);
     char r[1100];
@@ -417,6 +424,22 @@ static struct {
 } arc;
 
 int fe_arcade_active(void) { return arc.active; }
+
+/* A game worth continuing later: not Arcade mode, not the start screen's demo, a player in game. */
+static int resume_worth(void)
+{
+    uint8_t s1 = ng.ram[0xFDB6], s2 = ng.ram[0xFDB7];  /* BIOS player status: 1 playing, 2 countdown */
+    int mission_known = fe_mission_now() || !game_profile.mission_now || !profile_supported();
+    return resume_writes && !arc.active && !menu_game_runs() && (s1 == 1 || s1 == 2 || s2 == 1 || s2 == 2) &&
+           mission_known;                                   /* not while a mission loads */
+}
+
+void fe_back_to_start(void)
+{
+    if (resume_worth()) resume_save();
+    fe_arcade_stop();
+    fe_reset();
+}
 
 void fe_arcade_start(int continues)
 {
@@ -1013,6 +1036,8 @@ int window_run(const Options *o)
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
+    resume_writes = !test_frame_count || getenv("PD_PREF");
+    resume_next = ng.frames + RESUME_EVERY;
 
     int paused = 0, screenshots = 0, unfocused = 0, cursor_shown = 1;
     Uint64 mouse_seen = SDL_GetTicksNS();
@@ -1213,6 +1238,7 @@ int window_run(const Options *o)
                 /* Boss Rush skips missions: no unlocks, no mission records */
                 int unlocked = arc.rush && arc.active ? 0 : progress_frame();
                 if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
+                if ((unlocked || ng.frames >= resume_next) && resume_worth()) resume_save();   /* autosave */
                 /* the game completed in Arcade or Mission mode unlocks Boss Rush */
                 if (progress_take_completed() && ((arc.active && !arc.rush) || mission_game) &&
                     bossrush_supported() && !progress_rush_unlocked()) {
@@ -1290,8 +1316,7 @@ int window_run(const Options *o)
     }
 
     sounds_close();                    /* SRAM and state go back to being the game's */
-    if (!arc.active && !menu_game_runs() && (!test_frame_count || getenv("PD_PREF")))
-        resume_save();                 /* "Continue" next time */
+    if (resume_worth()) resume_save();                     /* "Continue" next time */
     if (!o->empty_sram) sram_save();
     config_save(&cfg, cfg_path);
     if (ng_trace) {

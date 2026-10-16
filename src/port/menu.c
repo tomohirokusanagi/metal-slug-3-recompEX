@@ -542,7 +542,7 @@ static void do_action(int op, int d)
     case OP_EXTRAS: if (!d) push_page(&P_EXTRAS); break;
     case OP_MODES: if (!d) push_page(&P_MODES); break;
     case OP_SAVES: if (!d) push_page(&P_SAVES); break;
-    case OP_BACK_TO_START: case OP_RES_DONE: if (!d) { fe_arcade_stop(); fe_reset(); menu_start(); } break;
+    case OP_BACK_TO_START: case OP_RES_DONE: if (!d) { fe_back_to_start(); menu_start(); } break;
     case OP_RESUME: if (!d && fe_resume()) close_menu(); break;
     case OP_ARCADE:
         if (d) arc_choice = cycle(arc_choice, d, 4);
