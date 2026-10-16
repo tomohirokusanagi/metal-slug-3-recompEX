@@ -23,6 +23,7 @@
 #include "neogeo.h"
 #include "cheats.h"
 #include "progress.h"
+#include "records.h"
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
@@ -654,6 +655,9 @@ int headless_run(const Options *o)
     /* PD_PROGRESS=file: mission mode progress kept there (progress.c), unlocks printed. */
     const char *progress_file = getenv("PD_PROGRESS");
     if (progress_file) progress_load(progress_file);
+    /* PD_RECORDS=file: records kept there (records.c), completed missions printed. */
+    const char *records_file = getenv("PD_RECORDS");
+    if (records_file) records_load(records_file);
     if (getenv("PD_SPAWN_POKES")) cheats_spawn_log = fopen(getenv("PD_SPAWN_POKES"), "w");
     if (getenv("PD_WATCH_W")) ng_watch_write = (uint32_t)strtoul(getenv("PD_WATCH_W"), NULL, 16) & 0xFFFFFE;
     if (getenv("PD_TRACE_READS")) {
@@ -674,6 +678,15 @@ int headless_run(const Options *o)
         if (progress_file) {
             int m = progress_frame();
             if (m) printf("mission %d unlocked at frame %llu\n", m, (unsigned long long)ng.frames - 1);
+        }
+        RecordEvent rec;
+        if (records_file && records_frame(&rec)) {
+            char t[32];
+            records_time_text(rec.frames, t, sizeof t);
+            printf("mission %d completed at frame %llu: %u frames (%s), score %u%s%s%s\n", rec.mission,
+                   (unsigned long long)ng.frames - 1, (unsigned)rec.frames, t, (unsigned)rec.score,
+                   rec.clean ? "" : " (not clean)", rec.new_time ? ", new best time" : "",
+                   rec.new_score ? ", new best score" : "");
         }
         count_end_frame();
         dump_sprites();

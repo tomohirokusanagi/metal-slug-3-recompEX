@@ -99,7 +99,7 @@ if(WIN32)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/ui_font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
-    port/progress.c
+    port/progress.c port/records.c
     ${PROJECT_SOURCE_DIR}/external/fonts/black_ops_one.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_regular.c
     ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_semibold.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_bold.c)
 
@@ -383,6 +383,17 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
         set_tests_properties(mslug3_progress_unlocks PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_progress
                              ENVIRONMENT "PD_PROGRESS=${progress}"
                              PASS_REGULAR_EXPRESSION "mission 2 unlocked at frame 15407\nmission 3 unlocked at frame 58916")
+        # Records (records.c): the same recording, Mission 1 from the start of the game and
+        # Mission 2 from the next-mission step, both clean.
+        set(records ${CMAKE_CURRENT_BINARY_DIR}/mslug3_records.ini)
+        add_test(NAME mslug3_records_reset COMMAND ${CMAKE_COMMAND} -E rm -f ${records})
+        set_tests_properties(mslug3_records_reset PROPERTIES FIXTURES_SETUP mslug3_records LABELS mslug3)
+        add_test(NAME mslug3_records_missions
+                 COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 59799
+                         --inputs ${play1}_replay_inputs.txt --date ${date})
+        set_tests_properties(mslug3_records_missions PROPERTIES LABELS mslug3 FIXTURES_REQUIRED mslug3_records
+                             ENVIRONMENT "PD_RECORDS=${records}"
+                             PASS_REGULAR_EXPRESSION "mission 1 completed at frame 15407: 14481 frames \\(4:04.67\\), score 128430, new best time, new best score\nmission 2 completed at frame 58916: 43509 frames \\(12:15.12\\), score 307034, new best time, new best score")
     endif()
     # Phase 4: the sound menu (Metal Slug 3's list, src/games/mslug3/sounds.c) is audible in the
     # middle of the user's game and, after closing it, the game stays identical.

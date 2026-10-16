@@ -27,6 +27,7 @@
 #include "logo.h"
 #include "profile.h"
 #include "progress.h"
+#include "records.h"
 #include "sounds.h"
 #include "ui_font.h"
 
@@ -35,7 +36,9 @@ enum {
     OP_QUIT, OP_MODES, OP_SAVES,
     /* start screen modes */
     OP_RESUME, OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH,
-    OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE,
+    OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_BEST, OP_RES_DONE,
+    /* records */
+    OP_RECORDS, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
     OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT,
     /* settings */
@@ -65,7 +68,9 @@ PAGE(P_PAUSE, L_HOME, 0, "PAUSE", OP_CONTINUE, OP_SAVES, OP_SETTINGS, OP_EXTRAS,
 PAGE(P_MODES, L_MODES, 0, "GAME MODES", OP_ARCADE, OP_MISSIONS, OP_BOSS_RUSH);
 PAGE(P_MISSIONS, L_MISSIONS, 0, "MISSION MODE", OP_MISSION_1, OP_MISSION_1 + 1, OP_MISSION_1 + 2, OP_MISSION_1 + 3,
      OP_MISSION_1 + 4, OP_MISSION_1 + 5, OP_MISSION_1 + 6, OP_MISSION_1 + 7);
-PAGE(P_RESULTS, L_LIST, 0, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_DONE);
+PAGE(P_RESULTS, L_LIST, 0, "GAME OVER", OP_RES_SCORE, OP_RES_TIME, OP_RES_CONT, OP_RES_BEST, OP_RES_DONE);
+PAGE(P_RECORDS, L_LIST, 0, "RECORDS", OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_M1 + 1, OP_REC_M1 + 2,
+     OP_REC_M1 + 3, OP_REC_M1 + 4, OP_REC_M1 + 5, OP_REC_M1 + 6, OP_REC_M1 + 7);
 PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 /* Settings: one tab each. */
 PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES, OP_VSYNC);
@@ -73,7 +78,7 @@ PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
 PAGE(P_CONTROLS, L_LIST, 1, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
-PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
+PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
      OP_SOLDIER, OP_FORM, OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS);
 PAGE(P_DEBUG, L_LIST, 0, "DEBUG", OP_DEBUG, OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER,
@@ -116,8 +121,15 @@ static void open_page(const Page *p)
     m.sel[0] = 0;
 }
 
+static int page_ops(const Page *p, int out[32]);
+
 void menu_start(void) { open_page(&P_START); }
-void menu_arcade_results(void) { open_page(&P_RESULTS); }
+void menu_arcade_results(void)
+{
+    int o[32];
+    open_page(&P_RESULTS);
+    m.sel[0] = page_ops(&P_RESULTS, o) - 1;           /* "Back to start screen" */
+}
 void menu_pause(void) { open_page(&P_PAUSE); }
 int menu_open(void) { return m.level >= 0; }
 int menu_game_runs(void) { return m.level >= 0 && m.stack[0] == &P_START; }
@@ -213,6 +225,10 @@ static const char *label_en(int op)
     case OP_RES_SCORE: return "Score";
     case OP_RES_TIME: return "Time";
     case OP_RES_CONT: return "Continues used";
+    case OP_RES_BEST: return "Best score";
+    case OP_RECORDS: return "Records";
+    case OP_REC_ARCADE: return "Arcade: best score";
+    case OP_REC_FURTHEST: return "Arcade: furthest mission";
     case OP_RES_DONE: return "Back to start screen";
     case OP_INTEGER: return "Integer scale";
     case OP_WINDOW_SIZE: return "Window size";
@@ -225,9 +241,9 @@ static const char *label_en(int op)
 
 static const char *label(int op)
 {
-    if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) {
+    if ((op >= OP_MISSION_1 && op <= OP_MISSION_LAST) || (op >= OP_REC_M1 && op <= OP_REC_LAST)) {
         static char b[32];
-        snprintf(b, sizeof b, T("Mission %d"), op - OP_MISSION_1 + 1);
+        snprintf(b, sizeof b, T("Mission %d"), op - (op >= OP_REC_M1 && op <= OP_REC_LAST ? OP_REC_M1 : OP_MISSION_1) + 1);
         return b;
     }
     return T(label_en(op));
@@ -255,10 +271,14 @@ static uint16_t dip_of(int op)
 static int submenu(int op)
 {
     return op == OP_SETTINGS || op == OP_EXTRAS || op == OP_CHEATS || op == OP_DEBUG_PAGE || op == OP_MODES ||
-           op == OP_SAVES || op == OP_SOUNDS || op == OP_CONTROLS1 || op == OP_CONTROLS2;
+           op == OP_SAVES || op == OP_SOUNDS || op == OP_CONTROLS1 || op == OP_CONTROLS2 || op == OP_RECORDS;
 }
 
-static int is_result(int op) { return op >= OP_RES_SCORE && op <= OP_RES_CONT; }
+/* Values only shown, not changed (results and records). */
+static int is_result(int op)
+{
+    return (op >= OP_RES_SCORE && op <= OP_RES_BEST) || (op >= OP_REC_ARCADE && op <= OP_REC_LAST);
+}
 
 static void time_text(uint64_t frames, char *b, size_t n)
 {
@@ -312,6 +332,14 @@ static void value(int op, char *b, size_t n)
         else snprintf(b, n, "%d", used);
         break;
     }
+    case OP_RES_BEST: case OP_REC_ARCADE:
+        if (records_arcade_score()) snprintf(b, n, "%u", (unsigned)records_arcade_score());
+        else snprintf(b, n, "-");
+        break;
+    case OP_REC_FURTHEST:
+        if (records_arcade_mission()) snprintf(b, n, T("Mission %d"), records_arcade_mission());
+        else snprintf(b, n, "-");
+        break;
     case OP_START_MISSION: {
         char mission[32];
         snprintf(mission, sizeof mission, T("Mission %d"), cheats_start_mission + 1);
@@ -329,7 +357,15 @@ static void value(int op, char *b, size_t n)
         snprintf(b, n, "%s", T((cheats_dips & dip_of(op)) == dip_of(op) ? "Yes" : "No"));
         break;
     case OP_DEVMODE: snprintf(b, n, "%s", T(cfg.devmode ? "Yes" : "No")); break;
-    default: break;
+    default:
+        if (op >= OP_REC_M1 && op <= OP_REC_LAST) {
+            int k = op - OP_REC_M1 + 1;
+            if (!records_mission_has(k)) { snprintf(b, n, "-"); break; }
+            char t[32];
+            records_time_text(records_mission_frames(k), t, sizeof t);
+            snprintf(b, n, "%s  ·  %u", t, (unsigned)records_mission_score(k));
+        }
+        break;
     }
 }
 
@@ -387,11 +423,18 @@ static const char *help_en(int op)
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
     case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
     case OP_RES_DONE: return "Back to the start screen";
+    case OP_RECORDS: return "Best times and scores of each mission and of Arcade mode";
+    case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST:
+        return "Only clean games count: no cheats, debug options, slowdown off or loaded games";
     default: return "";
     }
 }
 
-static const char *help(int op) { return T(help_en(op)); }
+static const char *help(int op)
+{
+    if (op >= OP_REC_M1 && op <= OP_REC_LAST) op = OP_REC_ARCADE;     /* the same note */
+    return T(help_en(op));
+}
 
 /* ------------------------------------------------------------------ available options */
 /* Options that need addresses the game profile does not have are not shown (Metal Slug 3's
@@ -420,8 +463,10 @@ static int available(int op)
     case OP_RESUME: return fe_resume_available();
     case OP_MISSIONS: return progress_supported();
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
+    case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
     default:
         if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST) return op - OP_MISSION_1 < (int)g->missions;
+        if (op >= OP_REC_M1 && op <= OP_REC_LAST) return records_supported() && op - OP_REC_M1 < (int)g->missions;
         return 1;
     }
 }
@@ -445,7 +490,12 @@ static void step_percent(int *v, int d)
 /* d = 0: select; -1 / +1: change the value. */
 static void do_action(int op, int d)
 {
+    /* a cheat used during a mission: that mission does not count for the records */
+    if ((!d && (op == OP_GIVE_WEAPON || op == OP_VEHICLE || op == OP_MAX_BOMBS || op == OP_LIVES || op == OP_DEV_MENU)) ||
+        op == OP_SOLDIER || op == OP_FORM)
+        records_invalidate();
     switch (op) {
+    case OP_RECORDS: if (!d) push_page(&P_RECORDS); break;
     case OP_PLAY: if (!d) { close_menu(); fe_play(); } break;
     case OP_CONTINUE: if (!d) close_menu(); break;
     case OP_SAVE: case OP_LOAD:
@@ -1083,7 +1133,7 @@ static void draw_modes(const Page *p)
     char crumb[96];
     snprintf(crumb, sizeof crumb, "%s › %s", up(T("Home")), up(T("Modes")));
     page_header(p->title, crumb);
-    float gap = 32, x0 = 64, cw = (VW - 128 - gap * (n - 1)) / (n ? n : 1), y = 140, ch = 380, art = 200;
+    float gap = 32, x0 = 64, cw = (VW - 128 - gap * (n - 1)) / (n ? n : 1), y = 140, ch = 440, art = 200;
     for (int i = 0; i < n; i++) {
         int op = ops[i], s = i == m.sel[m.level], locked = op == OP_BOSS_RUSH;
         float x = x0 + i * (cw + gap);
@@ -1119,6 +1169,14 @@ static void draw_modes(const Page *p)
         text(UI_STENCIL, fit(UI_STENCIL, 28, 1, name, cw - 40), 1, x + 20, y + art + 36,
              locked ? C_DIM : s ? C_ACCENT : C_TEXT, name);
         wrap(UI_REGULAR, 16, x + 20, y + art + 64, cw - 40, 23, locked ? C_DIM : C_BODY, help(op));
+        if (op == OP_ARCADE && records_supported() && records_arcade_score()) {
+            char b[64];
+            snprintf(b, sizeof b, "%u", (unsigned)records_arcade_score());
+            fill(x + 20, y + ch - 62, cw - 40, 42, C_GROUND, 255);
+            outline(x + 20, y + ch - 62, cw - 40, 42, 1, C_LINE);
+            text(UI_SEMIBOLD, 13, 2, x + 32, y + ch - 41, C_MUTED, up(T("Record")));
+            text_r(UI_BOLD, 18, 0, x + cw - 32, y + ch - 41, C_TEXT, b);
+        }
         if (s) outline(x - 2, y - 2, cw + 4, ch + 4, 3, C_ACCENT);
         else outline(x, y, cw, ch, 1, C_LINE);
     }
@@ -1159,8 +1217,25 @@ static void draw_missions(const Page *p)
     outline(64, by, VW - 128, bh, 1, C_LINE);
     text(UI_SEMIBOLD, 12, 2, 88, by + 30, C_MUTED, up(T("Selected")));
     text(UI_STENCIL, 26, 1, 88, by + 62, C_ACCENT, up(label(OP_MISSION_1 + k)));
-    fill(360, by + 16, 1, bh - 32, C_LINE, 255);
-    wrap(UI_REGULAR, 16, 384, by + 24, VW - 128 - 340, 24, C_BODY,
+    float cx = 330;
+    if (records_supported()) {
+        char sc[32] = "-", tm[32] = "-";
+        if (records_mission_has(k + 1)) {
+            snprintf(sc, sizeof sc, "%u", (unsigned)records_mission_score(k + 1));
+            records_time_text(records_mission_frames(k + 1), tm, sizeof tm);
+        }
+        fill(cx, by + 16, 1, bh - 32, C_LINE, 255);
+        text(UI_SEMIBOLD, 12, 2, cx + 24, by + 30, C_MUTED, up(T("Best score")));
+        text(UI_BOLD, 22, 0, cx + 24, by + 62, C_TEXT, sc);
+        cx += 200;
+        fill(cx, by + 16, 1, bh - 32, C_LINE, 255);
+        text(UI_SEMIBOLD, 12, 2, cx + 24, by + 30, C_MUTED, up(T("Best time")));
+        text(UI_BOLD, 22, 0, cx + 24, by + 62, C_TEXT, tm);
+        cx += 190;
+    }
+    if (VW - 64 - cx - 48 < 240) return;                    /* no room for the note */
+    fill(cx, by + 16, 1, bh - 32, C_LINE, 255);
+    wrap(UI_REGULAR, 16, cx + 24, by + 24, VW - 64 - cx - 48, 24, C_BODY,
          T(k >= unlocked ? "Complete the previous mission to unlock it."
                          : "When you finish it, the game goes on with the next mission."));
 }

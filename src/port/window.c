@@ -42,6 +42,7 @@
 #include "dispatcher.h"
 #include "frontend.h"
 #include "progress.h"
+#include "records.h"
 #include "font.h"
 #include "ui_font.h"
 #include "lang.h"
@@ -148,7 +149,11 @@ void fe_state_load(void)
     size_t size;
     void *d = SDL_LoadFile(r, &size);
     if (!d) { fe_notify(T("Slot %d is empty"), cfg.slot); return; }
-    if (ng_state_load(d, size) == 0) { boot_until = 0; fe_notify(T("State loaded from slot %d"), cfg.slot); }
+    if (ng_state_load(d, size) == 0) {
+        boot_until = 0;
+        records_invalidate();
+        fe_notify(T("State loaded from slot %d"), cfg.slot);
+    }
     else fe_notify(T("Slot %d is from another port version"), cfg.slot);
     SDL_free(d);
 }
@@ -283,6 +288,7 @@ void fe_reset(void)
     power_on_frame = ng.frames;
     play_frame = -1;
     boot_start();
+    records_reset_tracking();
     fe_notify(T("Machine reset"));
 }
 
@@ -307,7 +313,7 @@ int fe_resume(void)
     void *d = SDL_LoadFile(r, &size);
     int ok = d && ng_state_load(d, size) == 0;
     SDL_free(d);
-    if (ok) boot_until = 0;
+    if (ok) { boot_until = 0; records_invalidate(); }
     if (!ok) fe_notify(T("Could not continue the last game"));
     return ok;
 }
@@ -467,6 +473,9 @@ static void arcade_frame(void)
     if (arc.started && playing) arc.frames++;
     if (arc.started && !playing && !arc.over) {
         arc.over = 1;
+        int mission = game_profile.mission_now ? ng.ram[game_profile.mission_now & 0xFFFF] + 1 : 0;
+        if (mission > (int)game_profile.missions) mission = 0;
+        if (records_arcade(fe_score_p1(), mission)) fe_notify(T("New record!"));
         menu_arcade_results();
     }
 }
@@ -885,6 +894,8 @@ int window_run(const Options *o)
         char r[1100];
         snprintf(r, sizeof r, "%sprogress.ini", pref_dir);
         progress_load(r);
+        snprintf(r, sizeof r, "%srecords.ini", pref_dir);
+        records_load(r);
     }
     if (cfg.start_screen) menu_start();
 
@@ -918,8 +929,9 @@ int window_run(const Options *o)
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
         test_settings = !strcmp(extra, "settings");
-        if (!strcmp(extra, "cheats")) test_extras = 0;
-        if (!strcmp(extra, "debug")) test_extras = 1;
+        if (!strcmp(extra, "cheats")) test_extras = 1;
+        if (!strcmp(extra, "debug")) test_extras = 2;
+        if (!strcmp(extra, "records")) test_extras = 0;
         test_menu = test_settings || test_extras >= 0 || !strcmp(extra, "menu");
         test_sounds = !strcmp(extra, "sounds");
         test_play = !strcmp(extra, "play");
@@ -961,7 +973,9 @@ int window_run(const Options *o)
             if (test_extras >= 0) {                  /* Extras (Music and sounds, Cheats, Debug...) */
                 for (int i = 0; i < 3; i++) menu_navigate(1);
                 menu_navigate(4);
-                for (int i = 0; i <= test_extras; i++) menu_navigate(1);
+                /* Extras: Music and sounds, Records (when supported), Cheats, Debug */
+                int downs = test_extras + 1 - (test_extras > 0 && !records_supported());
+                for (int i = 0; i < downs; i++) menu_navigate(1);
                 menu_navigate(4);
             }
         }
@@ -1130,6 +1144,12 @@ int window_run(const Options *o)
                 rumble_frame();
                 int unlocked = progress_frame();
                 if (unlocked) fe_notify(T("Mission %d unlocked"), unlocked);
+                RecordEvent rec;
+                if (records_frame(&rec) && (rec.new_time || rec.new_score)) {
+                    char t[32];
+                    records_time_text(rec.frames, t, sizeof t);
+                    fe_notify(T("New record: mission %d in %s"), rec.mission, t);
+                }
                 if (arc.active) arcade_frame();
                 step = 0;
             }

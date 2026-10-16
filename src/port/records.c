@@ -1,0 +1,151 @@
+/* Records (records.h). */
+#include "records.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "cheats.h"
+#include "dispatcher.h"
+#include "neogeo.h"
+#include "profile.h"
+#include "progress.h"
+
+#define MAX_MISSIONS 8
+/* A mission takes minutes: a step sooner than this is Mission mode's jump at the start of a game
+   (the game starts at mission 1 and loads the chosen one a moment later), not a completion. */
+#define MIN_MISSION_FRAMES 3600
+
+static struct { uint32_t frames, score; int has; } best[MAX_MISSIONS];
+static uint32_t arcade_score;
+static int arcade_mission, arcade_has;
+static char file[1100];
+
+/* the mission being timed */
+static int in_game_was, cur = -1, clean;
+static uint64_t start_frame;
+static uint32_t start_score;
+
+int records_supported(void) { return progress_supported() && game_profile.score_p1 != 0; }
+
+static uint32_t score_now(void)
+{
+    uint32_t s = 0;
+    for (int i = 0; i < 4; i++) {
+        uint8_t b = ng.ram[(game_profile.score_p1 + (uint32_t)i) & 0xFFFF];
+        s = s * 100 + (uint32_t)(b >> 4) * 10 + (b & 15);
+    }
+    return s;
+}
+
+static int fair_now(void) { return !cheats_dips && !cheats_devmode && !cpu_turbo; }
+
+void records_load(const char *path)
+{
+    snprintf(file, sizeof file, "%s", path);
+    FILE *f = fopen(file, "r");
+    if (!f) return;
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+        int m;
+        unsigned a, b;
+        if (sscanf(line, "mission%d=%u,%u", &m, &a, &b) == 3 && m >= 1 && m <= MAX_MISSIONS && a) {
+            best[m - 1].frames = a;
+            best[m - 1].score = b;
+            best[m - 1].has = 1;
+        } else if (sscanf(line, "arcade=%u,%u", &a, &b) == 2) {
+            arcade_score = a;
+            arcade_mission = (int)b;
+            arcade_has = 1;
+        }
+    }
+    fclose(f);
+}
+
+static void save(void)
+{
+    FILE *f = file[0] ? fopen(file, "w") : NULL;
+    if (!f) return;
+    fprintf(f, "; %s (native port): records.\n; missionN=best time in frames (59.1856 per second),best score in the mission\n"
+               "; arcade=best score,furthest mission\n", ng_game->title);
+    for (int m = 0; m < MAX_MISSIONS; m++)
+        if (best[m].has) fprintf(f, "mission%d=%u,%u\n", m + 1, (unsigned)best[m].frames, (unsigned)best[m].score);
+    if (arcade_has) fprintf(f, "arcade=%u,%d\n", (unsigned)arcade_score, arcade_mission);
+    fclose(f);
+}
+
+static void begin(int mission)
+{
+    cur = mission;
+    start_frame = ng.frames;
+    start_score = score_now();
+    clean = fair_now();
+}
+
+void records_invalidate(void) { clean = 0; }
+
+void records_reset_tracking(void)
+{
+    in_game_was = 0;
+    cur = -1;
+}
+
+int records_frame(RecordEvent *e)
+{
+    if (!records_supported()) return 0;
+    uint8_t s1 = ng.ram[0xFDB6], s2 = ng.ram[0xFDB7];               /* BIOS player status */
+    int in_game = s1 == 1 || s1 == 2 || s2 == 1 || s2 == 2;          /* playing or continue countdown */
+    int now = ng.ram[game_profile.mission_now & 0xFFFF];
+    int was = in_game_was;
+    in_game_was = in_game;
+    if (!fair_now()) clean = 0;
+    if (!in_game) { cur = -1; return 0; }
+    if (!was || cur < 0) {                                            /* a new game */
+        if (now < (int)game_profile.missions) begin(now);
+        return 0;
+    }
+    if (now == cur) return 0;
+    uint64_t frames = ng.frames - start_frame;
+    if (now != cur + 1 || now >= (int)game_profile.missions || frames < MIN_MISSION_FRAMES) {
+        if (now < (int)game_profile.missions) begin(now);             /* Mission mode's jump */
+        else cur = -1;
+        return 0;
+    }
+    /* mission cur completed */
+    memset(e, 0, sizeof *e);
+    e->mission = cur + 1;
+    e->frames = (uint32_t)frames;
+    uint32_t sc = score_now();
+    e->score = sc >= start_score ? sc - start_score : 0;
+    e->clean = clean;
+    if (clean && cur < MAX_MISSIONS) {
+        if (!best[cur].has || e->frames < best[cur].frames) { e->new_time = 1; best[cur].frames = e->frames; }
+        if (!best[cur].has || e->score > best[cur].score) { e->new_score = 1; best[cur].score = e->score; }
+        best[cur].has = 1;
+        save();
+    }
+    begin(now);
+    return 1;
+}
+
+int records_arcade(uint32_t score, int mission)
+{
+    if (!records_supported()) return 0;
+    int better = !arcade_has || score > arcade_score;
+    if (better) arcade_score = score;
+    if (mission > arcade_mission) arcade_mission = mission;
+    arcade_has = 1;
+    save();
+    return better && score > 0;
+}
+
+uint32_t records_mission_frames(int m) { return m >= 1 && m <= MAX_MISSIONS ? best[m - 1].frames : 0; }
+uint32_t records_mission_score(int m) { return m >= 1 && m <= MAX_MISSIONS ? best[m - 1].score : 0; }
+int records_mission_has(int m) { return m >= 1 && m <= MAX_MISSIONS && best[m - 1].has; }
+uint32_t records_arcade_score(void) { return arcade_has ? arcade_score : 0; }
+int records_arcade_mission(void) { return arcade_has ? arcade_mission : 0; }
+
+void records_time_text(uint32_t frames, char *b, int n)
+{
+    uint64_t cs = (uint64_t)frames * 1000000 / 591856;                 /* hundredths of a second */
+    snprintf(b, (size_t)n, "%u:%02u.%02u", (unsigned)(cs / 6000), (unsigned)(cs / 100 % 60), (unsigned)(cs % 100));
+}
