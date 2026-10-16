@@ -10,6 +10,8 @@
  *   - L_MISSIONS: Mission mode, one card per mission.
  * Everything is drawn on a virtual canvas 720 units tall (at least 960 wide) fitted to the
  * window, with the menu fonts (ui_font.c), so it stays sharp at any resolution.
+ * Mouse: drawing records the clickable areas (options, value arrows, tabs, key hints); moving
+ * over an option selects it, a click does what Enter does, the right button goes back.
  */
 #include "menu.h"
 
@@ -640,6 +642,18 @@ void menu_capture_button(SDL_GamepadButton b)
 
 static SDL_Renderer *R;
 static float VW, VH;                          /* the virtual canvas */
+static float K = 1;                           /* output pixels per canvas unit */
+
+/* Clickable areas of the last frame drawn (canvas units). */
+enum { HIT_ITEM, HIT_ARROW, HIT_TAB, HIT_NAV };
+typedef struct { SDL_FRect r; int kind, index, d; } Hit;
+static Hit hits[96];
+static int n_hits;
+
+static void add_hit(float x, float y, float w, float h, int kind, int index, int d)
+{
+    if (n_hits < (int)(sizeof hits / sizeof hits[0])) hits[n_hits++] = (Hit){{x, y, w, h}, kind, index, d};
+}
 
 static SDL_Color col(uint32_t c, int a) { return (SDL_Color){(Uint8)(c >> 16), (Uint8)(c >> 8), (Uint8)c, (Uint8)a}; }
 
@@ -759,7 +773,7 @@ static float wrap(int font, float size, float x, float y, float w, float lh, uin
 }
 
 /* ------------------------------------------------------------------ drawing: shared parts */
-typedef struct { const char *pad, *key, *what; } Hint;
+typedef struct { const char *pad, *key, *what; int nav; } Hint;   /* nav: menu_navigate() code */
 
 /* A key or button in the hints: a circle for the face buttons, a key cap for the rest. */
 static float keycap(float x, float y, const char *s)
@@ -800,8 +814,11 @@ static void footer(const Hint *h, int n)
     fill(0, y, VW, 2, C_ACCENT, 255);
     float x = 40, mid = y + 29;
     for (int i = 0; i < n; i++) {
+        float x0 = x;
         x += keycap(x, mid, gamepad_hints ? h[i].pad : h[i].key) + 8;
-        x += text(UI_SEMIBOLD, 15, 0.5f, x, mid, C_TEXT, T(h[i].what)) + 28;
+        x += text(UI_SEMIBOLD, 15, 0.5f, x, mid, C_TEXT, T(h[i].what));
+        add_hit(x0 - 6, y + 4, x - x0 + 12, 50, HIT_NAV, h[i].nav, 0);
+        x += 28;
     }
     char b[128];
     snprintf(b, sizeof b, "%s", up(game_profile.title ? game_profile.title : ""));
@@ -913,6 +930,7 @@ static void draw_home(const Page *p)
     for (int i = 0; i < n; i++) {
         int op = ops[i], s = i == m.sel[m.level];
         float h = s ? 50 : 46;
+        add_hit(list_x, y - 2, list_w, h + 4, HIT_ITEM, i, 0);
         if (s) {
             float q[8] = {list_x, y, list_x + list_w, y, list_x + list_w - 16, y + h, list_x, y + h};
             poly(q, 4, C_ACCENT, 255);
@@ -923,7 +941,10 @@ static void draw_home(const Page *p)
             if (b[0]) {
                 text_r(UI_BOLD, 17, 0, list_x + list_w - 40, y + h / 2, C_GROUND, b);
                 text(UI_BOLD, 17, 0, list_x + list_w - 34, y + h / 2, C_GROUND, "›");
-                text_r(UI_BOLD, 17, 0, list_x + list_w - 46 - ui_text_width(UI_BOLD, 17, 0, b), y + h / 2, C_GROUND, "‹");
+                float bw = ui_text_width(UI_BOLD, 17, 0, b);
+                text_r(UI_BOLD, 17, 0, list_x + list_w - 46 - bw, y + h / 2, C_GROUND, "‹");
+                add_hit(list_x + list_w - 76 - bw, y, 34, h, HIT_ARROW, i, -1);
+                add_hit(list_x + list_w - 40, y, 36, h, HIT_ARROW, i, 1);
             }
         } else {
             uint32_t c = op == OP_QUIT ? C_MUTED : C_TEXT;
@@ -1009,16 +1030,20 @@ static void draw_list(const Page *p)
     if (tab >= 0) {
         float x = 64, y = 112, h = 46;
         fill(64, y + h, VW - 128, 1, C_LINE, 255);
-        x += keycap(x, y + h / 2, gamepad_hints ? "LB" : "Q") + 14;
+        float kw = keycap(x, y + h / 2, gamepad_hints ? "LB" : "Q");
+        add_hit(x - 4, y, kw + 8, h, HIT_NAV, 9, 0);
+        x += kw + 14;
         for (int i = 0; i < N_TABS; i++) {
             const char *t = up(T(SETTINGS_TABS[i]->title));
             float w = ui_text_width(UI_BOLD, 18, 2, t) + 44;
             int on = i == tab;
+            add_hit(x, y, w, h, HIT_TAB, i, 0);
             text(on ? UI_BOLD : UI_SEMIBOLD, 18, 2, x + 22, y + h / 2, on ? C_ACCENT : C_TEXT, t);
             if (on) fill(x, y + h - 3, w, 3, C_ACCENT, 255);
             x += w;
         }
-        keycap(x + 14, y + h / 2, gamepad_hints ? "RB" : "E");
+        kw = keycap(x + 14, y + h / 2, gamepad_hints ? "RB" : "E");
+        add_hit(x + 10, y, kw + 8, h, HIT_NAV, 10, 0);
         top = 186;
     }
     float list_w = SDL_max(480, (VW - 128) * 0.56f), avail_h = VH - 56 - 24 - top;
@@ -1027,10 +1052,18 @@ static void draw_list(const Page *p)
     for (int i = 0; i < n; i++) {
         int op = ops[i], s = i == m.sel[m.level];
         float y = top + i * row_h;
+        add_hit(64, y, list_w, row_h, HIT_ITEM, i, 0);
         if (s) {
             fill(64, y, list_w, row_h, C_ACCENT, 255);
             text(UI_BOLD, size, 0, 82, y + row_h / 2, C_GROUND, label(op));
             row_value(64 + list_w - 18, y + row_h / 2, 1, op, C_GROUND, size - 1);
+            char b[128];
+            value(op, b, sizeof b);
+            if (b[0] && !submenu(op) && !is_result(op)) {
+                float bw = ui_text_width(UI_BOLD, size - 1, 0, b), right = 64 + list_w - 18;
+                add_hit(right - 22 - bw - 30, y, 32, row_h, HIT_ARROW, i, -1);
+                add_hit(right - 20, y, 38, row_h, HIT_ARROW, i, 1);
+            }
         } else {
             fill(64, y, list_w, row_h, C_GROUND, 150);
             fill(64, y + row_h - 1, list_w, 1, C_ROW_LINE, 255);
@@ -1054,6 +1087,7 @@ static void draw_modes(const Page *p)
     for (int i = 0; i < n; i++) {
         int op = ops[i], s = i == m.sel[m.level], locked = op == OP_BOSS_RUSH;
         float x = x0 + i * (cw + gap);
+        add_hit(x, y, cw, ch, HIT_ITEM, i, 0);
         fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
         fill(x, y, cw, art, C_INSET, 255);
         fill(x, y + art, cw, 1, C_LINE, 255);
@@ -1077,6 +1111,8 @@ static void draw_modes(const Page *p)
             if (op == OP_ARCADE && s) {
                 triangle(cx - w / 2 - 26, cy + 12, 16, 1, C_ACCENT);
                 triangle(cx + w / 2 + 26, cy + 12, 16, 2, C_ACCENT);
+                add_hit(cx - w / 2 - 46, cy - 18, 40, 60, HIT_ARROW, i, 1);    /* up: more */
+                add_hit(cx + w / 2 + 6, cy - 18, 40, 60, HIT_ARROW, i, -1);
             }
         }
         const char *name = up(label(op));
@@ -1101,6 +1137,7 @@ static void draw_missions(const Page *p)
     for (int i = 0; i < n; i++) {
         int k = ops[i] - OP_MISSION_1, s = i == m.sel[m.level], locked = k >= unlocked, done = k + 1 < unlocked;
         float x = 64 + i * (cw + gap), cx = x + cw / 2;
+        add_hit(x, y, cw, ch, HIT_ITEM, i, 0);
         fill(x, y, cw, ch, locked ? C_PANEL_DIM : C_PANEL, 245);
         fill(x, y, cw, art, C_INSET, 255);
         fill(x, y + art, cw, 1, C_LINE, 255);
@@ -1154,6 +1191,8 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     float k = h / 720.0f;
     if (w / k < 960) k = w / 960.0f;
     if (k <= 0) return;
+    K = k;
+    n_hits = 0;
     SDL_SetRenderScale(r, k, k);
     VW = w / k;
     VH = h / k;
@@ -1165,8 +1204,7 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     if (m.remap_player >= 0) {
         hazard(0, 0, 12, VH - 56);
         draw_remap();
-        static const Hint H[] = {{"A", "ENTER", "Set"}};
-        footer(H, 0);
+        footer(NULL, 0);
         SDL_SetRenderScale(r, 1, 1);
         return;
     }
@@ -1183,15 +1221,62 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     Hint hs[5];
     int nh = 0;
     if (p->layout == L_MODES || p->layout == L_MISSIONS) {
-        hs[nh++] = (Hint){"A", "ENTER", "Start"};
-        if (cur == OP_ARCADE) hs[nh++] = (Hint){"^v", "^v", "Continues"};
-        hs[nh++] = (Hint){"B", "ESC", "Back"};
+        hs[nh++] = (Hint){"A", "ENTER", "Start", 4};
+        if (cur == OP_ARCADE) hs[nh++] = (Hint){"^v", "^v", "Continues", 0};
+        hs[nh++] = (Hint){"B", "ESC", "Back", 5};
     } else {
-        hs[nh++] = (Hint){"A", "ENTER", "Select"};
-        if (v[0] && cur >= 0 && !is_result(cur)) hs[nh++] = (Hint){"‹ ›", "‹ ›", "Change"};
-        if (tab_of(p) >= 0) hs[nh++] = (Hint){"LB RB", "Q E", "Tab"};
-        if (!at_start) hs[nh++] = (Hint){"B", "ESC", p == &P_PAUSE ? "Back to the game" : "Back"};
+        hs[nh++] = (Hint){"A", "ENTER", "Select", 4};
+        if (v[0] && cur >= 0 && !is_result(cur)) hs[nh++] = (Hint){"‹ ›", "‹ ›", "Change", 3};
+        if (tab_of(p) >= 0) hs[nh++] = (Hint){"LB RB", "Q E", "Tab", 10};
+        if (!at_start) hs[nh++] = (Hint){"B", "ESC", p == &P_PAUSE ? "Back to the game" : "Back", 5};
     }
     footer(hs, nh);
     SDL_SetRenderScale(r, 1, 1);
+}
+
+/* ------------------------------------------------------------------ mouse */
+/* (x, y): output pixels, as the renderer draws them (window.c converts the events). */
+static const Hit *hit_at(float x, float y)
+{
+    SDL_FPoint pt = {x / K, y / K};
+    for (int i = n_hits - 1; i >= 0; i--)          /* the last drawn (arrows) first */
+        if (SDL_PointInRectFloat(&pt, &hits[i].r)) return &hits[i];
+    return NULL;
+}
+
+void menu_mouse_move(float x, float y)
+{
+    if (m.level < 0 || m.remap_player >= 0) return;
+    const Hit *h = hit_at(x, y);
+    if (h && (h->kind == HIT_ITEM || h->kind == HIT_ARROW)) m.sel[m.level] = h->index;
+}
+
+void menu_mouse_click(float x, float y)
+{
+    if (m.level < 0 || m.remap_player >= 0) return;
+    const Hit *h = hit_at(x, y);
+    if (!h) return;
+    const Page *p = m.stack[m.level];
+    int op[32], n = page_ops(p, op);
+    switch (h->kind) {
+    case HIT_ITEM:
+        if (h->index < n) { m.sel[m.level] = h->index; do_action(op[h->index], 0); }
+        break;
+    case HIT_ARROW:
+        if (h->index < n) { m.sel[m.level] = h->index; do_action(op[h->index], h->d); }
+        break;
+    case HIT_TAB:
+        last_tab = h->index;
+        m.stack[m.level] = SETTINGS_TABS[last_tab];
+        m.sel[m.level] = 0;
+        break;
+    default: menu_navigate(h->index); break;
+    }
+}
+
+void menu_mouse_wheel(float dy)
+{
+    if (m.level < 0 || m.remap_player >= 0 || !dy) return;
+    int cards = m.stack[m.level]->layout == L_MODES || m.stack[m.level]->layout == L_MISSIONS;
+    menu_navigate(dy > 0 ? (cards ? 2 : 0) : (cards ? 3 : 1));
 }

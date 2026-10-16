@@ -36,6 +36,11 @@ user) and reorganized:
 - **Continue panel:** quitting a game also saves `resume.png` (the screen) and `resume.ini`
   (mission, score, date); the start screen shows them next to "Continue".
 - **Pause:** the current mission and player 1's score, when the profile has them (Metal Slug 3).
+- **Mouse:** moving over an option selects it; the left button does what Enter does (on the value
+  arrows it changes the value), the right button goes back, the wheel moves the selection (on the
+  cards, to the side). Tabs, cards and the key hints can be clicked. In the sound menu: the wheel
+  and the right button. During the game the cursor hides after 2 s without moving. Window check:
+  `PD_WINDOW_TEST=40,file.png,mouse` (a click on Game modes, then on the Arcade card's up arrow).
 
 Other changes:
 

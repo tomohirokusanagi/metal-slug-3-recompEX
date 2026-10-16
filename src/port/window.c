@@ -913,6 +913,7 @@ int window_run(const Options *o)
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
+    int test_mouse = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -929,6 +930,9 @@ int window_run(const Options *o)
         if (!strcmp(extra, "missions")) test_start_item = 3;
         if (!strcmp(extra, "resume")) test_start_item = 0;
         if (!strcmp(extra, "system")) test_start_item = 4;
+        /* the mouse: a move and a click on the start screen's "Game modes" (second option
+           without a saved game), then a click on the Arcade card's up arrow (continues 3 -> 5) */
+        test_mouse = !strcmp(extra, "mouse");
         if (!strncmp(extra, "mission", 7) && extra[7] >= '1' && extra[7] <= '8') test_mission = extra[7] - '0';
         test_results = !strcmp(extra, "results");
         /* Arcade mode with no continues from frame 1300, no inputs: the image when the results
@@ -940,7 +944,8 @@ int window_run(const Options *o)
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
 
-    int paused = 0, screenshots = 0, unfocused = 0;
+    int paused = 0, screenshots = 0, unfocused = 0, cursor_shown = 1;
+    Uint64 mouse_seen = SDL_GetTicksNS();
     Uint64 next = SDL_GetTicksNS(), previous = next, accumulated = 0, start = next;
     float hz = monitor_rate();
     /* PD_QUIT_AFTER=seconds: quits on its own (real-time pacing measurement, with --trace). */
@@ -970,6 +975,34 @@ int window_run(const Options *o)
             if (test_start_item == 4) { menu_navigate(9); }                      /* Video -> System */
         }
         if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
+        if (test_frame_count && test_mouse && (frames_shown == test_frame_count - 4 || frames_shown == test_frame_count - 2)) {
+            int ww, wh;
+            SDL_GetWindowSize(window, &ww, &wh);
+            float k = wh / 720.0f;
+            if (ww / k < 960) k = ww / 960.0f;
+            /* canvas units: the second option of the start list; the up arrow of the first card */
+            float x = 200, y = 313;
+            if (frames_shown == test_frame_count - 2) {
+                float cw = (ww / k - 128 - 64) / 3, cx = 64 + cw / 2;   /* three cards */
+                x = cx - 60;
+                y = 140 + 100 + 12;
+            }
+            SDL_Event ev = {0};
+            ev.type = SDL_EVENT_MOUSE_MOTION;
+            ev.motion.windowID = SDL_GetWindowID(window);
+            ev.motion.x = x * k;
+            ev.motion.y = y * k;
+            SDL_PushEvent(&ev);
+            SDL_Event c = {0};
+            c.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            c.button.windowID = SDL_GetWindowID(window);
+            c.button.button = SDL_BUTTON_LEFT;
+            c.button.down = true;
+            c.button.clicks = 1;
+            c.button.x = x * k;
+            c.button.y = y * k;
+            SDL_PushEvent(&c);
+        }
         if (test_frame_count && test_mission && frames_shown == 1300) {      /* Mission mode, mission N */
             for (int i = fe_resume_available() ? 0 : 1; i < 2; i++) menu_navigate(1);
             menu_navigate(4);                               /* Game modes */
@@ -1024,7 +1057,32 @@ int window_run(const Options *o)
                 if (unfocused && audio) SDL_ResumeAudioStreamDevice(audio);
                 unfocused = 0;
                 break;
+            /* Mouse: the menus (menu.c); in the sound menu only the wheel and going back. */
+            case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_WHEEL:
+                mouse_seen = SDL_GetTicksNS();
+                if (menu_capturing() || sounds_editing()) break;
+                SDL_ConvertEventToRenderCoordinates(render, &e);
+                if (e.type != SDL_EVENT_MOUSE_MOTION) menu_set_gamepad(0);
+                if (sounds_open()) {
+                    if (e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.y) sounds_navigate(e.wheel.y > 0 ? 0 : 1);
+                    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_RIGHT) sounds_navigate(5);
+                } else if (menu_open()) {
+                    if (e.type == SDL_EVENT_MOUSE_MOTION) menu_mouse_move(e.motion.x, e.motion.y);
+                    else if (e.type == SDL_EVENT_MOUSE_WHEEL) menu_mouse_wheel(e.wheel.y);
+                    else if (e.button.button == SDL_BUTTON_LEFT) menu_mouse_click(e.button.x, e.button.y);
+                    else if (e.button.button == SDL_BUTTON_RIGHT) menu_navigate(5);
+                }
+                break;
             default: break;
+            }
+        }
+        /* The cursor hides during the game after 2 s without moving the mouse. */
+        {
+            int want = menu_open() || sounds_open() || SDL_GetTicksNS() - mouse_seen < 2000000000ULL;
+            if (want != cursor_shown) {
+                if (want) SDL_ShowCursor();
+                else SDL_HideCursor();
+                cursor_shown = want;
             }
         }
         /* How many frames to emulate in this iteration (see the comment at the top). */

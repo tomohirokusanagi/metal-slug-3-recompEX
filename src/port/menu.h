@@ -13,6 +13,11 @@ void menu_navigate(int t);
 void menu_draw(SDL_Renderer *r, int w, int h);
 /* The last input came from a gamepad (1) or the keyboard (0): the key hints follow it. */
 void menu_set_gamepad(int on);
+/* Mouse, in the renderer's output pixels: moving over an option selects it, a click does what
+   Enter does (or changes the value on its arrows), the wheel moves the selection. */
+void menu_mouse_move(float x, float y);
+void menu_mouse_click(float x, float y);
+void menu_mouse_wheel(float dy);
 
 /* Controls setup in progress (the menu captures the keys and buttons). */
 int menu_capturing(void);
