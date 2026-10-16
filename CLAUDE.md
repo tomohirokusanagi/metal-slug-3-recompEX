@@ -259,6 +259,8 @@ Details in `docs/ROM_MAP.md`.
       `coverage.py --playback`, `mame_run.py --replay --name partidaN --wav`, `analyze68k.py`):
       their code runs interpreted until then (correct, not native).
 - [ ] Quality-of-life features approved later: list in `docs/QOL_FEATURES.md` ("Planned").
+- [ ] Boss health bar and Boss Rush (`docs/BOSS_RUSH.md`): stage 0 closed (the developer stage
+      select reaches every boss); stage 1 next, after the user's OK.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
