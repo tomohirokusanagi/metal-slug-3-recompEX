@@ -100,6 +100,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 2. Metal Slug 3 hardware in the interpreter | **Closed** (2026-10-13). See `docs/PHASE2_HARDWARE.md`. `ctest`: 24/24 (interpreter-only 22/22). |
 | 3. Analysis and recompilation | **Closed** (2026-10-14). See `docs/PHASE3_RECOMP.md`. `ctest`: 30/30 (interpreter-only 26/26). |
 | 4. Profile and frontend | **Closed** (2026-10-15). See `docs/PHASE4_PROFILE.md`. `ctest`: 59/59 (interpreter-only 55/55). |
+| 5. Universal loader (GOG / Steam / MAME set) | **Complete, awaiting approval** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
 
 ### Phase 3: result
 
@@ -260,9 +261,8 @@ Details in `docs/ROM_MAP.md`.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
-- [ ] Before the universal loader accepts MAME sets: find a compact description of the CMC42
-      XOR stream and of the SMA address map (today they are learned maps in `analysis\`, never
-      versioned). GOG/Steam copies do not need them.
+- [x] Compact description of the NEO-SMA program and CMC42 sprite encryption (Phase 5:
+      `tools/learn_cmc.py`, `src/games/mslug3/crypt.c`); MAME sets load.
 - [ ] Lua in MAME (as in Metal Slug X): keep subscriptions and taps in global variables; each
       run needs a fresh nvram folder; Windows paths for MAME (not /c/...); region dumps: big-endian
       regions compose words big-endian (dump_region.lua handles both). MAME reruns the autoboot
