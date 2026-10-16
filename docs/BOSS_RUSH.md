@@ -70,11 +70,9 @@ fake final boss identical in RAM, image and audio, apart from VBlanks where the 
 one instruction apart (checked byte by byte: only the stack, `0x10F200`-`0x10F2FF`; known lists).
 Tests `mslug3_boss_m*_vs_mame` and `_audio_vs_mame`. (`PD_POKE` values are hex: record 14 is `E`.)
 
-**The final boss's section diverges from MAME** (`boss_m5b`): the game runs with slowdown there,
-the VBlank interrupt lands inside the game logic one instruction apart from MAME, and here the
-interrupt changes a byte the logic reads (`0x10E929` at VBlank 2804); RAM differs from then on,
-18 of 8996 images. It is the first real divergence in normal play: a CPU timing matter (the
-68000's cycles against MAME's core), open in CLAUDE.md, not a Boss Rush one.
+**The final boss's section diverges from MAME** (`boss_m5b`): RAM differs from VBlank 2804 on,
+18 of 8996 images. It is the first real divergence in normal play; studied below ("The final
+boss's section against MAME"), not a Boss Rush matter.
 
 ### Life, damage and death (all objects)
 
@@ -128,3 +126,34 @@ RAM: the game is the same with it on or off.
 - Tests: `mslug3_bossbar_m1` (`PD_BOSSBAR=1` prints the bar's changes): the Mission 1 boss from its
   first hit to its death, never its part. Window check: `PD_SAVE_STATE=frame,file` (headless) and
   `PD_LOAD_STATE=file` with `PD_WINDOW_TEST=120,file.png,bossbar`.
+
+## The final boss's section against MAME (study, time-boxed)
+
+Tools in `analysis\boss_rush\stage1`: `irq_pc_debug.lua` + `mame_debug_replay.py` (MAME's
+interrupted PC at every VBlank), `tools/mame/cycles.lua` traces against the port's
+`PD_TRACE_INSTR`, `irq2_intervals.py` and `irq2_classes.py`.
+
+- **Not the CPU.** Over 14 496 instructions of the traced frames every instruction lasts the same
+  in MAME and in the port (`compare_cycles.py`).
+- **The raster interrupt.** This section is the only place in normal play that uses the LSPC
+  timer interrupt (IRQ2, control `0xD0`: enabled, reloaded at VBlank, repeating every
+  `(counter + 1) * 2` = 3 074 cycles; the handler at `0x26D8` rewrites the VRAM for a raster
+  effect): about 130 per frame.
+- **What differs.** For each IRQ2 MAME's trace bounds when MAME saw the interrupt (after the last
+  stop point L of the instruction before, not after the one of the instruction that took it,
+  `cycles68k.h`). Over 110 frames (7 150 IRQ2): 7 117 agree with the port's raise time; in 33
+  (0.5 %) MAME saw it about 2 cycles earlier or later than the port. Neither the instruction (the
+  same opcodes appear on both sides: `bcs.b` 6 taken / 229 not taken with the time 2 cycles past
+  L), nor a constant offset (shifting the port's reload by -4..+2 cycles makes it worse), nor
+  the sound commands' fine interleaving (none within 50 us) explains it.
+- **Why it matters here.** Each such case takes one IRQ2 an instruction earlier or later; the
+  entry's E-clock wait then moves the following code by a few cycles. Usually harmless (stack
+  residue: the known VBlanks of every run), but here the game's work is time-sliced: a
+  continuation address (`0x10E926`, the task resumed after the frame's budget) ends up one step
+  apart at VBlank 2804 (MAME frame 3163) and the game state differs from then on.
+- **Conclusion.** The same residual as Phase 3's VBlank boundary (`docs/PHASE3_RECOMP.md`: MAME
+  accepts some interrupts as if they had come 2-4 cycles earlier or later; "the cause is inside
+  MAME's scheduler"). Matching it would mean modelling MAME's scheduler itself: every timer that
+  ends an execution slice (the sprite line timer, the screen's, the sound stream updates), the
+  attosecond arithmetic and the CPU/screen phase left by the first-boot watchdog reset. Left open
+  as its own task (CLAUDE.md).

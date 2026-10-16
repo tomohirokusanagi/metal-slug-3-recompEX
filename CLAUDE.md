@@ -263,10 +263,11 @@ Details in `docs/ROM_MAP.md`.
       their life and death; jumps verified against MAME) and 2 closed (the health bar); stage 3
       (Boss Rush) next.
 - [ ] **First real divergence from MAME in normal play:** the final boss's section (Mission 5,
-      Rootmars) runs with slowdown and the VBlank interrupt, taken one instruction apart, changes a
-      byte the logic reads (`0x10E929`): RAM differs from then on. Reproduction:
-      `analysis\boss_rush\stage1\boss_m5b*` (`docs/BOSS_RUSH.md`). The 68000's cycle timing
-      against MAME's core.
+      Rootmars) uses the raster interrupt (~130 per frame); in 0.5 % of them MAME sees the
+      interrupt ~2 cycles earlier or later than the port (the Phase 3 residual, MAME's scheduler),
+      and there the game's time-sliced work ends up one step apart: RAM differs from VBlank 2804,
+      18 of 8996 images. Not the CPU's cycles (identical). Study and tools: `docs/BOSS_RUSH.md`,
+      `analysis\boss_rush\stage1`. Fixing it means modelling MAME's scheduler slices.
 - [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
       imported yet).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
