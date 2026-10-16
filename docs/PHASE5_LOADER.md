@@ -1,6 +1,6 @@
 # Phase 5: universal loader (GOG / Steam / MAME set)
 
-**Status: complete, awaiting approval (2026-10-15).** `ctest`: 64/64 (interpreter-only 60/60).
+**Status: closed (2026-10-15).** `ctest`: 64/64 (interpreter-only 60/60).
 
 ## Formats
 

@@ -100,7 +100,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 2. Metal Slug 3 hardware in the interpreter | **Closed** (2026-10-13). See `docs/PHASE2_HARDWARE.md`. `ctest`: 24/24 (interpreter-only 22/22). |
 | 3. Analysis and recompilation | **Closed** (2026-10-14). See `docs/PHASE3_RECOMP.md`. `ctest`: 30/30 (interpreter-only 26/26). |
 | 4. Profile and frontend | **Closed** (2026-10-15). See `docs/PHASE4_PROFILE.md`. `ctest`: 59/59 (interpreter-only 55/55). |
-| 5. Universal loader (GOG / Steam / MAME set) | **Complete, awaiting approval** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
+| 5. Universal loader (GOG / Steam / MAME set) | **Closed** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
 
 ### Phase 3: result
 
