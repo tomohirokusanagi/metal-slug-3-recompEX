@@ -165,6 +165,8 @@ void fe_state_load(void)
 }
 
 /* ------------------------------------------------------------------ inputs */
+SDL_Gamepad *fe_gamepad(int p) { return pads[p & 1] ? pads[p & 1] : pads[!(p & 1)]; }
+
 /* A gamepad input (PAD_*) held: a button, or a trigger pressed past half way. */
 static int pad_down(SDL_Gamepad *g, int in)
 {
@@ -826,7 +828,7 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused)
     int nav = nav_key(sc);
     menu_set_gamepad(0);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
-    if (menu_open()) { if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav); return; }
+    if (menu_open()) { if ((nav >= 0 && nav <= 6) || nav >= 9) menu_navigate(nav); return; }
     if (e->repeat) return;
     if (h == HK_DEBUG) { hotkey(h, paused); return; }
     int dbg = debug_key(e);
@@ -850,7 +852,7 @@ static void on_pad(SDL_JoystickID which, int in, int *paused)
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
     if (menu_open()) {
         if (combo) menu_navigate(5);
-        else if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav);
+        else if ((nav >= 0 && nav <= 6) || nav >= 9) menu_navigate(nav);
         return;
     }
     if (combo) menu_pause();                         /* Back + Start: always the menu */
@@ -1109,6 +1111,7 @@ int window_run(const Options *o)
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
     int test_mouse = 0, test_bossbar = 0, test_rush_run = 0, test_shot = 0, test_hotkeys = 0;
+    int test_tab = 0, test_rows = 0, test_capture = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -1144,6 +1147,15 @@ int window_run(const Options *o)
         test_rush_run = !strcmp(extra, "rushrun");
         test_video = !strcmp(extra, "video");
         if (test_video) test_menu = test_settings = 1;
+        /* Settings > Keyboard / Gamepad (the third row, "Down", selected); kbcapture / padcapture: that
+           row waiting for its new key or button; kbscroll: the list scrolled to the shortcuts */
+        if (!strcmp(extra, "keyboard") || !strcmp(extra, "kbcapture")) test_tab = 3;
+        if (!strcmp(extra, "gamepad") || !strcmp(extra, "padcapture")) test_tab = 4;
+        if (!strcmp(extra, "kbscroll")) { test_tab = 3; test_rows = 18; }
+        test_capture = !strcmp(extra, "kbcapture") || !strcmp(extra, "padcapture");
+        /* kbswap: on the keyboard tab, "Down" gets Z (A, fire): the two swap (the ini says) */
+        if (!strcmp(extra, "kbswap")) test_tab = 3, test_capture = 2;
+        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = 2; }
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
@@ -1163,6 +1175,16 @@ int window_run(const Options *o)
             if (test_settings) {                     /* Continue, Saves, Settings (its Video tab) */
                 for (int i = 0; i < 2; i++) menu_navigate(1);
                 menu_navigate(4);
+                for (int i = 0; i < test_tab; i++) menu_navigate(10);
+                for (int i = 0; i < test_rows; i++) menu_navigate(1);
+                if (test_capture) menu_navigate(4);
+                if (test_capture == 2) {
+                    SDL_Event k = {0};
+                    k.type = SDL_EVENT_KEY_DOWN;
+                    k.key.down = true;
+                    k.key.scancode = SDL_SCANCODE_Z;
+                    SDL_PushEvent(&k);
+                }
             }
             if (test_extras >= 0) {                  /* Extras (Music and sounds, Cheats, Debug...) */
                 for (int i = 0; i < 3; i++) menu_navigate(1);

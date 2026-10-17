@@ -45,6 +45,8 @@ int fe_rush_mode(void);                  /* the current (or last) Arcade game is
 void fe_rush_result(int *defeated, int *total, int *cleared);
 /* Mission mode: a new game that starts at mission m (0-based). */
 void fe_mission_start(int m);
+/* The gamepad of player `p` (0 / 1), else the other one, else NULL (the menu's button names). */
+SDL_Gamepad *fe_gamepad(int p);
 /* Window size: s x 224 lines; the largest that fits the monitor. */
 void fe_window_size(int s);
 int fe_max_window_scale(void);

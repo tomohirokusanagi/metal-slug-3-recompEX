@@ -5,7 +5,10 @@
  *   - L_HOME: the start screen (the game's demo keeps running behind, without input) and the
  *     pause (the game is stopped): the list on the left, a detail panel on the right;
  *   - L_LIST: settings (as tabs), extras, cheats, debug, saves and the Arcade results: rows with
- *     their values and the selected option's help on the right;
+ *     their values and the selected option's help on the right; a long list scrolls. The controls
+ *     tabs (Keyboard, Gamepad) list every action and shortcut with its key or button: Enter
+ *     waits for the new one (a single row changes), Del / Y clears it, a key or button already
+ *     in use swaps with the row's old one;
  *   - L_MODES: the game modes as cards (left / right moves, up / down changes the continues);
  *   - L_MISSIONS: Mission mode, one card per mission.
  * Everything is drawn on a virtual canvas 720 units tall (at least 960 wide) fitted to the
@@ -47,7 +50,9 @@ enum {
     OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
     OP_VOLUME, OP_RUMBLE,
     OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN,
-    OP_CONTROLS1, OP_CONTROLS2,
+    /* controls (Settings > Keyboard / Gamepad): the player, the game's actions, the shortcuts */
+    OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT, OP_BIND_ACT_LAST = OP_BIND_ACT + ACT_COUNT - 1,
+    OP_BIND_HEAD_HK, OP_BIND_HK, OP_BIND_HK_LAST = OP_BIND_HK + HK_COUNT - 1, OP_BIND_RESET,
     /* extras */
     OP_DEBUG, OP_SERVICE, OP_RESET, OP_CHEATS, OP_DEBUG_PAGE,
     /* cheats (in game) */
@@ -79,7 +84,8 @@ PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES, OP_VSYNC);
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
-PAGE(P_CONTROLS, L_LIST, 1, "CONTROLS", OP_CONTROLS1, OP_CONTROLS2);
+PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
+PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
 PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
@@ -87,7 +93,7 @@ PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_W
 PAGE(P_DEBUG, L_LIST, 0, "DEBUG", OP_DEBUG, OP_DEVMODE, OP_DEV_MENU, OP_BOXES, OP_INFO, OP_GROUND, OP_CPU_METER,
      OP_PA_POINT, OP_PAUSE_ANY);
 
-static const Page *const SETTINGS_TABS[] = {&P_VIDEO, &P_AUDIO, &P_GAME, &P_CONTROLS, &P_SYSTEM};
+static const Page *const SETTINGS_TABS[] = {&P_VIDEO, &P_AUDIO, &P_GAME, &P_KEYBOARD, &P_GAMEPAD, &P_SYSTEM};
 #define N_TABS ((int)(sizeof SETTINGS_TABS / sizeof SETTINGS_TABS[0]))
 static int last_tab;
 
@@ -112,9 +118,14 @@ static int form_index(void)
 static struct {
     const Page *stack[6];
     int sel[6];
+    int first[6];                        /* a long list's first row shown */
     int level;                           /* -1 = closed */
-    int remap_player, remap_action;      /* -1 = not capturing controls */
-} m = {{0}, {0}, -1, -1, 0};
+    int capture;                         /* the controls' row waiting for a key or button, -1 none */
+    Uint64 capture_until;                /* the gamepad's wait ends (SDL_GetTicks) */
+} m = {{0}, {0}, {0}, -1, -1, 0};
+
+#define CAPTURE_MS 6000                  /* waiting for a gamepad button: cancelled after 6 s */
+static int bind_player;                  /* the controls tabs' player (0 / 1) */
 
 static int cycle(int v, int d, int n) { return ((v + d) % n + n) % n; }
 
@@ -197,8 +208,10 @@ static const char *label_en(int op)
     case OP_AUTO2: return "Autofire P2";
     case OP_AUTO_SPEED: return "Autofire speed";
     case OP_START_SCREEN: return "Start screen";
-    case OP_CONTROLS1: return "Player 1";
-    case OP_CONTROLS2: return "Player 2";
+    case OP_BIND_PLAYER: return "Player";
+    case OP_BIND_HEAD_GAME: return "Game controls";
+    case OP_BIND_HEAD_HK: return "Shortcuts";
+    case OP_BIND_RESET: return "Restore defaults";
     case OP_DEBUG: return "Debug panel (F3)";
     case OP_CHEATS: return "Cheats";
     case OP_DEBUG_PAGE: return "Debug";
@@ -251,6 +264,8 @@ static const char *label_en(int op)
 
 static const char *label(int op)
 {
+    if (op >= OP_BIND_ACT && op <= OP_BIND_ACT_LAST) return T(ACTION_LABEL[op - OP_BIND_ACT]);
+    if (op >= OP_BIND_HK && op <= OP_BIND_HK_LAST) return T(HOTKEY_LABEL[op - OP_BIND_HK]);
     if ((op >= OP_MISSION_1 && op <= OP_MISSION_LAST) || (op >= OP_REC_M1 && op <= OP_REC_LAST)) {
         static char b[32];
         snprintf(b, sizeof b, T("Mission %d"), op - (op >= OP_REC_M1 && op <= OP_REC_LAST ? OP_REC_M1 : OP_MISSION_1) + 1);
@@ -281,7 +296,143 @@ static uint16_t dip_of(int op)
 static int submenu(int op)
 {
     return op == OP_SETTINGS || op == OP_EXTRAS || op == OP_CHEATS || op == OP_DEBUG_PAGE || op == OP_MODES ||
-           op == OP_SAVES || op == OP_SOUNDS || op == OP_CONTROLS1 || op == OP_CONTROLS2 || op == OP_RECORDS;
+           op == OP_SAVES || op == OP_SOUNDS || op == OP_RECORDS;
+}
+
+/* The controls tabs: section titles (not selectable) and the rows with a key or button. */
+static int is_header(int op) { return op == OP_BIND_HEAD_GAME || op == OP_BIND_HEAD_HK; }
+static int is_bind(int op)
+{
+    return (op >= OP_BIND_ACT && op <= OP_BIND_ACT_LAST) || (op >= OP_BIND_HK && op <= OP_BIND_HK_LAST);
+}
+static int on_gamepad_tab(void) { return m.level >= 0 && m.stack[m.level] == &P_GAMEPAD; }
+
+/* A gamepad input's name as the connected gamepad prints it (Xbox, PlayStation or Nintendo
+   layout); NULL if unbound. */
+static const char *pad_label(int in)
+{
+    SDL_Gamepad *g = fe_gamepad(bind_player);
+    SDL_GamepadType t = g ? SDL_GetGamepadType(g) : SDL_GAMEPAD_TYPE_XBOXONE;
+    int ps = t == SDL_GAMEPAD_TYPE_PS3 || t == SDL_GAMEPAD_TYPE_PS4 || t == SDL_GAMEPAD_TYPE_PS5;
+    int nin = t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR ||
+              t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT;
+    switch (in) {
+    case PAD_NONE: return NULL;
+    case PAD_LT: return ps ? "L2" : nin ? "ZL" : "LT";
+    case PAD_RT: return ps ? "R2" : nin ? "ZR" : "RT";
+    case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_WEST: case SDL_GAMEPAD_BUTTON_NORTH:
+        switch (SDL_GetGamepadButtonLabelForType(t, (SDL_GamepadButton)in)) {
+        case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+        case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+        case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
+        case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return T("Cross");
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return T("Circle");
+        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return T("Square");
+        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return T("Triangle");
+        default: return "?";
+        }
+    case SDL_GAMEPAD_BUTTON_BACK: return ps ? (t == SDL_GAMEPAD_TYPE_PS5 ? "Create" : t == SDL_GAMEPAD_TYPE_PS4 ? "Share" : "Select") : nin ? "-" : "Back";
+    case SDL_GAMEPAD_BUTTON_START: return ps ? (t == SDL_GAMEPAD_TYPE_PS3 ? "Start" : "Options") : nin ? "+" : "Start";
+    case SDL_GAMEPAD_BUTTON_GUIDE: return ps ? "PS" : nin ? "Home" : "Guide";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ps ? "L3" : "LS";
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ps ? "R3" : "RS";
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return ps ? "L1" : nin ? "L" : "LB";
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return ps ? "R1" : nin ? "R" : "RB";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return T("D-pad up");
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return T("D-pad down");
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return T("D-pad left");
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return T("D-pad right");
+    case SDL_GAMEPAD_BUTTON_MISC1: return ps ? "Mute" : nin ? "Capture" : "Share";
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Touchpad";
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "P1";
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "P2";
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "P3";
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return "P4";
+    default: return pad_input_name(in);
+    }
+}
+
+/* Where a controls row's binding lives (the current tab's device; actions: the chosen player). */
+static SDL_Scancode *key_slot(int op)
+{
+    return op >= OP_BIND_HK ? &cfg.hk_key[op - OP_BIND_HK] : &cfg.key[bind_player][op - OP_BIND_ACT];
+}
+static int *pad_slot(int op)
+{
+    return op >= OP_BIND_HK ? &cfg.hk_pad[op - OP_BIND_HK] : &cfg.button[bind_player][op - OP_BIND_ACT];
+}
+
+/* A row's binding as text; NULL if unbound. */
+static const char *bind_text(int op)
+{
+    if (on_gamepad_tab()) return pad_label(*pad_slot(op));
+    SDL_Scancode sc = *key_slot(op);
+    return sc != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(sc) : NULL;
+}
+
+static void bind_clear(int op)
+{
+    if (on_gamepad_tab()) { *pad_slot(op) = PAD_NONE; return; }
+    if (op == OP_BIND_HK + HK_MENU) { fe_notify(T("The menu needs a key")); return; }
+    *key_slot(op) = SDL_SCANCODE_UNKNOWN;
+}
+
+/* The name of whatever else uses a binding, for the notice ("Jump (player 2)"). */
+static const char *other_name(int is_hk, int j, int a)
+{
+    static char b[96];
+    if (is_hk) return T(HOTKEY_LABEL[a]);
+    if (j == bind_player) return T(ACTION_LABEL[a]);
+    snprintf(b, sizeof b, T("%s (player %d)"), T(ACTION_LABEL[a]), j + 1);
+    return b;
+}
+
+/* The new key for the row being changed. A key used elsewhere (the other player's actions too:
+   one keyboard) swaps with the row's old one; the menu's key is never left unbound. */
+static void bind_key(int op, SDL_Scancode sc)
+{
+    SDL_Scancode *slot = key_slot(op), old = *slot, *other = NULL;
+    const char *who = NULL;
+    for (int j = 0; j < 2 && !other; j++)
+        for (int a = 0; a < ACT_COUNT && !other; a++)
+            if (&cfg.key[j][a] != slot && cfg.key[j][a] == sc) { other = &cfg.key[j][a]; who = other_name(0, j, a); }
+    for (int h = 0; h < HK_COUNT && !other; h++)
+        if (&cfg.hk_key[h] != slot && cfg.hk_key[h] == sc) { other = &cfg.hk_key[h]; who = other_name(1, 0, h); }
+    if (other == &cfg.hk_key[HK_MENU] && old == SDL_SCANCODE_UNKNOWN) { fe_notify(T("The menu needs a key")); return; }
+    if (other) { *other = old; fe_notify(T("Swapped with %s"), who); }
+    *slot = sc;
+}
+
+/* The same for a gamepad input: the chosen player's actions and the shortcuts (every gamepad). */
+static void bind_pad(int op, int in)
+{
+    int *slot = pad_slot(op), old = *slot, *other = NULL;
+    const char *who = NULL;
+    for (int a = 0; a < ACT_COUNT && !other; a++)
+        if (&cfg.button[bind_player][a] != slot && cfg.button[bind_player][a] == in) {
+            other = &cfg.button[bind_player][a];
+            who = other_name(0, bind_player, a);
+        }
+    for (int h = 0; h < HK_COUNT && !other; h++)
+        if (&cfg.hk_pad[h] != slot && cfg.hk_pad[h] == in) { other = &cfg.hk_pad[h]; who = other_name(1, 0, h); }
+    if (other) { *other = old; fe_notify(T("Swapped with %s"), who); }
+    *slot = in;
+}
+
+/* The current tab's defaults, for both players and the shortcuts. */
+static void bind_defaults(void)
+{
+    Config d;
+    config_defaults(&d);
+    if (on_gamepad_tab()) {
+        memcpy(cfg.button, d.button, sizeof cfg.button);
+        memcpy(cfg.hk_pad, d.hk_pad, sizeof cfg.hk_pad);
+    } else {
+        memcpy(cfg.key, d.key, sizeof cfg.key);
+        memcpy(cfg.hk_key, d.hk_key, sizeof cfg.hk_key);
+    }
+    fe_notify(T("Default controls restored"));
 }
 
 /* Values only shown, not changed (results and records). */
@@ -383,6 +534,7 @@ static void value(int op, char *b, size_t n)
         snprintf(b, n, "%s", T((cheats_dips & dip_of(op)) == dip_of(op) ? "Yes" : "No"));
         break;
     case OP_DEVMODE: snprintf(b, n, "%s", T(cfg.devmode ? "Yes" : "No")); break;
+    case OP_BIND_PLAYER: snprintf(b, n, "%d", bind_player + 1); break;
     default:
         if (op >= OP_REC_M1 && op <= OP_REC_LAST) {
             int k = op - OP_REC_M1 + 1;
@@ -420,7 +572,10 @@ static const char *help_en(int op)
     case OP_RUMBLE: return "Gamepad vibration with explosions and hits";
     case OP_AUTO1: case OP_AUTO2: return "Own button: B / G on the keyboard, RB on the gamepad";
     case OP_AUTO_SPEED: return "Shots per second of the autofire";
-    case OP_CONTROLS1: case OP_CONTROLS2: return "Choose the key and the gamepad button of each action";
+    case OP_BIND_PLAYER: return "The game controls of player 1 or 2; the shortcuts are shared by both";
+    case OP_BIND_RESET:
+        return on_gamepad_tab() ? "The default buttons of this tab, for both players"
+                                : "The default keys of this tab, for both players";
     case OP_SERVICE: return "BIOS menu: difficulty, lives, time (also with F2)";
     case OP_SOUNDS: return "Listen to the music, voices and effects of the game";
     case OP_DEBUG: return "68000 load, slowdown, sprites, palette, RAM";
@@ -461,6 +616,9 @@ static const char *help_en(int op)
 
 static const char *help(int op)
 {
+    if (is_bind(op))
+        return T(on_gamepad_tab() ? "A: press the new button (wait 6 s to cancel). Y: clear. The triggers count as buttons"
+                                  : "Enter: press the new key (Esc cancels). Del: clear");
     if (op >= OP_REC_M1 && op <= OP_REC_LAST) op = OP_REC_ARCADE;     /* the same note */
     return T(help_en(op));
 }
@@ -584,9 +742,8 @@ static void do_action(int op, int d)
         break;
     case OP_AUTO_SPEED: cfg.auto_speed = cycle(cfg.auto_speed, d ? d : 1, AUTO_SPEEDS); break;
     case OP_START_SCREEN: cfg.start_screen = !cfg.start_screen; break;
-    case OP_CONTROLS1: case OP_CONTROLS2:
-        if (!d) { m.remap_player = op - OP_CONTROLS1; m.remap_action = 0; }
-        break;
+    case OP_BIND_PLAYER: bind_player = !bind_player; break;
+    case OP_BIND_RESET: if (!d) bind_defaults(); break;
     case OP_DEBUG: debug_enable(!debug_enabled()); cfg.debug = debug_enabled(); break;
     case OP_CHEATS:
         if (d) break;
@@ -637,6 +794,10 @@ static void do_action(int op, int d)
     case OP_SERVICE: if (!d) { close_menu(); fe_service(); } break;
     case OP_RESET: if (!d) { close_menu(); fe_reset(); } break;
     default:
+        if (is_bind(op) && !d) {                          /* wait for the new key or button */
+            m.capture = op;
+            m.capture_until = SDL_GetTicks() + CAPTURE_MS;
+        }
         if (op >= OP_MISSION_1 && op <= OP_MISSION_LAST && !d) {
             int k = op - OP_MISSION_1;
             if (k >= progress_unlocked()) fe_notify(T("Complete mission %d first"), k);
@@ -672,43 +833,50 @@ void menu_navigate(int t)
         case 0: do_action(op[*s], 1); break;
         case 1: do_action(op[*s], -1); break;
         case 4: do_action(op[*s], 0); break;
-        default: go_back(); break;
+        case 5: go_back(); break;
+        default: break;
         }
         return;
     }
     switch (t) {
-    case 0: *s = cycle(*s, -1, n); break;
-    case 1: *s = cycle(*s, 1, n); break;
+    case 0: do *s = cycle(*s, -1, n); while (is_header(op[*s])); break;
+    case 1: do *s = cycle(*s, 1, n); while (is_header(op[*s])); break;
     case 2: do_action(op[*s], -1); break;
     case 3: do_action(op[*s], 1); break;
     case 4: do_action(op[*s], 0); break;
-    default: go_back(); break;
+    case 5: go_back(); break;
+    case 6: if (is_bind(op[*s])) bind_clear(op[*s]); break;
+    default: break;
     }
 }
 
 /* ------------------------------------------------------------------ controls */
-int menu_capturing(void) { return m.remap_player >= 0; }
+int menu_capturing(void) { return m.capture >= 0; }
 
-static void remap_next(void)
+static void capture_done(void)
 {
-    if (++m.remap_action >= ACT_COUNT) {
-        m.remap_player = -1;
-        fe_save_config();
-        fe_notify(T("Controls saved"));
-    }
+    m.capture = -1;
+    fe_save_config();
 }
 
 void menu_capture_key(SDL_Scancode sc)
 {
-    if (sc == SDL_SCANCODE_ESCAPE) { m.remap_action = ACT_COUNT - 1; remap_next(); }
-    else if (sc == SDL_SCANCODE_DELETE) remap_next();
-    else { cfg.key[m.remap_player][m.remap_action] = sc; remap_next(); }
+    int op = m.capture;
+    if (on_gamepad_tab()) {                                 /* the keyboard only cancels */
+        if (sc == SDL_SCANCODE_ESCAPE) { fe_notify(T("Unchanged")); capture_done(); }
+        return;
+    }
+    if (sc == SDL_SCANCODE_ESCAPE && op != OP_BIND_HK + HK_MENU) { fe_notify(T("Unchanged")); capture_done(); return; }
+    if (sc == SDL_SCANCODE_DELETE || sc == SDL_SCANCODE_BACKSPACE) bind_clear(op);
+    else bind_key(op, sc);
+    capture_done();
 }
 
-void menu_capture_button(SDL_GamepadButton b)
+void menu_capture_button(int in)
 {
-    cfg.button[m.remap_player][m.remap_action] = b;
-    remap_next();
+    if (!on_gamepad_tab()) return;                          /* the keyboard tab waits for a key */
+    bind_pad(m.capture, in);
+    capture_done();
 }
 
 /* ------------------------------------------------------------------ drawing: primitives */
@@ -978,6 +1146,26 @@ static void row_value(float right, float y, int selected, int op, uint32_t c, fl
     }
 }
 
+/* A controls row's key or button, as a key cap at the right; the row waiting for one blinks. */
+static void bind_chip(float right, float y, int op, int selected)
+{
+    const char *t = bind_text(op);
+    int waiting = m.capture == op, dim = !t && !waiting;
+    if (waiting) t = T(on_gamepad_tab() ? "Press a button…" : "Press a key…");
+    else if (!t) t = "—";
+    float w = ui_text_width(UI_BOLD, 15, 0.5f, t) + 24, h = 26, x = right - w;
+    if (waiting) {
+        int on = SDL_GetTicks() / 400 % 2;
+        fill(x, y - h / 2, w, h, on ? C_GROUND : C_BAR, 255);
+        outline(x, y - h / 2, w, h, 2, C_ACCENT);
+        text(UI_BOLD, 15, 0.5f, x + 12, y, C_ACCENT, t);
+        return;
+    }
+    fill(x, y - h / 2, w, h, selected ? C_GROUND : C_INSET, 255);
+    outline(x, y - h / 2, w, h, 1, selected ? C_GROUND : C_LINE);
+    text(UI_BOLD, 15, 0.5f, x + 12, y, dim ? C_DIM : C_TEXT, t);
+}
+
 /* ------------------------------------------------------------------ drawing: layouts */
 static int sel_op(const int *ops, int n) { return n ? ops[m.sel[m.level] < n ? m.sel[m.level] : 0] : -1; }
 
@@ -1135,11 +1323,35 @@ static void draw_list(const Page *p)
     }
     float list_w = SDL_max(480, (VW - 128) * 0.56f), avail_h = VH - 56 - 24 - top;
     float row_h = SDL_min(48, avail_h / (n ? n : 1));
+    int first = 0, shown = n, sel = m.sel[m.level];
+    if (row_h < 34) {                       /* a long list: rows of 36, scrolled to keep the selection in view */
+        row_h = 36;
+        shown = (int)(avail_h / row_h);
+        first = m.first[m.level];
+        if (sel - 1 < first) first = sel - 1;
+        if (sel + 1 >= first + shown) first = sel + 2 - shown;
+        first = SDL_max(0, SDL_min(first, n - shown));
+        m.first[m.level] = first;
+        if (first > 0) triangle(64 + list_w + 20, top + 10, 12, 1, C_MUTED);
+        if (first + shown < n) triangle(64 + list_w + 20, top + shown * row_h - 10, 12, 2, C_MUTED);
+    }
     float size = row_h >= 44 ? 19 : 17;
-    for (int i = 0; i < n; i++) {
-        int op = ops[i], s = i == m.sel[m.level];
-        float y = top + i * row_h;
+    for (int i = first; i < first + shown && i < n; i++) {
+        int op = ops[i], s = i == sel;
+        float y = top + (i - first) * row_h;
+        if (is_header(op)) {                 /* a section title */
+            text(UI_SEMIBOLD, 13, 2, 82, y + row_h * 0.6f, C_ACCENT, up(label(op)));
+            fill(64, y + row_h - 1, list_w, 1, C_LINE, 255);
+            continue;
+        }
         add_hit(64, y, list_w, row_h, HIT_ITEM, i, 0);
+        if (is_bind(op)) {
+            fill(64, y, list_w, row_h, s ? C_ACCENT : C_GROUND, s ? 255 : 150);
+            if (!s) fill(64, y + row_h - 1, list_w, 1, C_ROW_LINE, 255);
+            text(s ? UI_BOLD : UI_SEMIBOLD, size, 0, 82, y + row_h / 2, s ? C_GROUND : C_TEXT, label(op));
+            bind_chip(64 + list_w - 14, y + row_h / 2, op, s);
+            continue;
+        }
         if (s) {
             fill(64, y, list_w, row_h, C_ACCENT, 255);
             text(UI_BOLD, size, 0, 82, y + row_h / 2, C_GROUND, label(op));
@@ -1291,24 +1503,6 @@ static void draw_missions(const Page *p)
                          : "When you finish it, the game goes on with the next mission."));
 }
 
-static void draw_remap(void)
-{
-    char b[160];
-    float w = SDL_min(720, VW - 128), x = (VW - w) / 2, y = VH / 2 - 150, h = 300;
-    fill(x, y, w, h, C_PANEL, 245);
-    outline(x, y, w, h, 1, C_LINE);
-    fill(x, y, w, 3, C_ACCENT, 255);
-    snprintf(b, sizeof b, T("PLAYER %d CONTROLS"), m.remap_player + 1);
-    text_c(UI_STENCIL, 30, 1, VW / 2, y + 46, C_ACCENT, up(b));
-    text_c(UI_REGULAR, 17, 0, VW / 2, y + 100, C_BODY, T("Press the key or button for:"));
-    text_c(UI_BOLD, 34, 1, VW / 2, y + 148, C_TEXT, up(T(ACTION_LABEL[m.remap_action])));
-    const char *c = SDL_GetScancodeName(cfg.key[m.remap_player][m.remap_action]);
-    const char *bt = pad_input_name(cfg.button[m.remap_player][m.remap_action]);
-    snprintf(b, sizeof b, T("Current: %s / gamepad %s"), *c ? c : "-", bt ? bt : "-");
-    text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 200, C_MUTED, b);
-    text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 250, C_DIM, T("Del: keep current    Esc: finish"));
-}
-
 void menu_draw(SDL_Renderer *r, int w, int h)
 {
     if (m.level < 0) return;
@@ -1327,12 +1521,9 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     int at_start = p == &P_START;
     fill(0, 0, VW, VH, C_GROUND, at_start ? 150 : 215);
 
-    if (m.remap_player >= 0) {
-        hazard(0, 0, 12, VH - 56);
-        draw_remap();
-        footer(NULL, 0);
-        SDL_SetRenderScale(r, 1, 1);
-        return;
+    if (m.capture >= 0 && on_gamepad_tab() && SDL_GetTicks() > m.capture_until) {
+        fe_notify(T("Unchanged"));                    /* no button within the wait */
+        capture_done();
     }
     switch (p->layout) {
     case L_HOME: draw_home(p); break;
@@ -1349,6 +1540,14 @@ void menu_draw(SDL_Renderer *r, int w, int h)
     if (p->layout == L_MODES || p->layout == L_MISSIONS) {
         hs[nh++] = (Hint){"A", "ENTER", "Start", 4};
         if (cur == OP_ARCADE) hs[nh++] = (Hint){"^v", "^v", "Continues", 0};
+        hs[nh++] = (Hint){"B", "ESC", "Back", 5};
+    } else if (m.capture >= 0) {
+        hs[nh++] = (Hint){"ESC", "ESC", "Cancel", 5};
+        if (!on_gamepad_tab()) hs[nh++] = (Hint){"DEL", "DEL", "Clear", 6};
+    } else if (cur >= 0 && is_bind(cur)) {
+        hs[nh++] = (Hint){"A", "ENTER", "Change", 4};
+        hs[nh++] = (Hint){"Y", "DEL", "Clear", 6};
+        hs[nh++] = (Hint){"LB RB", "Q E", "Tab", 10};
         hs[nh++] = (Hint){"B", "ESC", "Back", 5};
     } else {
         hs[nh++] = (Hint){"A", "ENTER", "Select", 4};
@@ -1372,14 +1571,14 @@ static const Hit *hit_at(float x, float y)
 
 void menu_mouse_move(float x, float y)
 {
-    if (m.level < 0 || m.remap_player >= 0) return;
+    if (m.level < 0 || m.capture >= 0) return;
     const Hit *h = hit_at(x, y);
     if (h && (h->kind == HIT_ITEM || h->kind == HIT_ARROW)) m.sel[m.level] = h->index;
 }
 
 void menu_mouse_click(float x, float y)
 {
-    if (m.level < 0 || m.remap_player >= 0) return;
+    if (m.level < 0 || m.capture >= 0) return;
     const Hit *h = hit_at(x, y);
     if (!h) return;
     const Page *p = m.stack[m.level];
@@ -1402,7 +1601,7 @@ void menu_mouse_click(float x, float y)
 
 void menu_mouse_wheel(float dy)
 {
-    if (m.level < 0 || m.remap_player >= 0 || !dy) return;
+    if (m.level < 0 || m.capture >= 0 || !dy) return;
     int cards = m.stack[m.level]->layout == L_MODES || m.stack[m.level]->layout == L_MISSIONS;
     menu_navigate(dy > 0 ? (cards ? 2 : 0) : (cards ? 3 : 1));
 }
