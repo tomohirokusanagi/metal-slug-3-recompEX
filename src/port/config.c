@@ -93,6 +93,7 @@ void config_defaults(Config *c)
     c->focus_pause = 1;
     c->fast_boot = 1;
     c->boss_bar = 1;
+    c->crt_curve = 1;
     c->pad_hides_cursor = 1;
     static const SDL_Scancode t1[ACT_COUNT] = {
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
@@ -241,6 +242,7 @@ int config_load(Config *c, const char *path)
             else if (!strcmp(k, "vsync")) c->vsync = integer(v, 0, 1, c->vsync);
             else if (!strcmp(k, "integer_scale")) c->integer_scale = integer(v, 0, 1, c->integer_scale);
             else if (!strcmp(k, "crt")) c->crt = lookup(CRT_NAME, NULL, CRT_COUNT, v, c->crt);
+            else if (!strcmp(k, "crt_curve")) c->crt_curve = integer(v, 0, 1, c->crt_curve);
         } else if (!strcmp(section, "audio")) {
             if (is_key(k, "volume", "volumen")) c->volume = integer(v, 0, 100, c->volume);
         } else if (!strcmp(section, "game") || !strcmp(section, "juego")) {
@@ -318,7 +320,7 @@ int config_save(const Config *c, const char *path)
     fprintf(f, "; integer_scale: 1 = the image at a whole multiple of 224 lines (sharpest on 4K/8K)\n"
                "integer_scale=%d\n", c->integer_scale);
     fprintf(f, "; crt: CRT effect, off, arcade (aperture grille), tv (slot mask) or soft (lines only)\n"
-               "crt=%s\n\n", CRT_NAME[c->crt]);
+               "crt=%s\n; crt_curve: 1 = the CRT effect's screen is curved\ncrt_curve=%d\n\n", CRT_NAME[c->crt], c->crt_curve);
     fprintf(f, "[audio]\nvolume=%d\n\n", c->volume);
     fprintf(f, "[game]\n; turbo: 0 = like the original (with slowdown), 1 = 68000 at 2x, 2 = at 4x\n");
     fprintf(f, "turbo=%d\nslot=%d\nroms=%s\n", c->turbo, c->slot, c->roms);

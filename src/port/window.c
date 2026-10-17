@@ -710,13 +710,13 @@ static SDL_FRect draw_game(int w, int h)
         SDL_SetRenderTarget(render, tex_big);
         SDL_RenderTexture(render, tex, NULL, NULL);
         SDL_SetRenderTarget(render, NULL);
-        SDL_RenderTexture(render, tex_big, NULL, &d);
+        if (!cfg.crt) SDL_RenderTexture(render, tex_big, NULL, &d);   /* the CRT effect draws it itself */
         base = tex_big;
     } else {
         SDL_SetTextureScaleMode(tex, cfg.filter == FILTER_SMOOTH ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(render, tex, NULL, &d);
     }
-    if (cfg.crt) crt_draw(render, base, d, cfg.crt);
+    if (cfg.crt) crt_draw(render, base, d, cfg.crt, cfg.crt_curve);
     else if (cfg.scanlines && d.h >= NG_HEIGHT * 2) {
         static SDL_FRect lines[NG_HEIGHT];
         float pitch = d.h / NG_HEIGHT;

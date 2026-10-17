@@ -142,12 +142,38 @@ allowed in every mode, Arcade and Boss Rush too (it does not change the game).
   real time with 2.
 - Window check: `PD_WINDOW_TEST=90,file.png,gametab` (Settings > Game, the Run-ahead row).
 
+## CRT effect (Settings > Video)
+
+Asked for by the user ("shaders"). Done without shaders, with the plain SDL renderer (the user's
+choice of the two paths offered: it works on any PC, needs no new tools, keeps the repository
+text-only and leaves the Direct3D 11 latency setting alone). `src/port/crt.c`.
+
+- **Styles** (`crt=` in the ini): Off, Arcade (aperture grille: vertical RGB stripes, strong
+  lines), TV (slot mask: RGB triads cut by staggered gaps, softer lines, more curvature and
+  vignette), Soft (lines and glow only). With it on, Filter and Scanlines are hidden: the effect
+  starts from the sharp image.
+- **How**, at the output's real pixels, in a texture the size of the image:
+  - the sharp image;
+  - the lines: one column with a row per output pixel, a gaussian beam profile around the centre
+    of each game line, multiplied over it (lighter in small windows, where thin lines would beat
+    against the pixels);
+  - the mask, tiled and multiplied (only from 2 output pixels per line);
+  - part of the image added back (the brightness the lines and the mask take away);
+  - the glow: the image shrunk to a half and a quarter (each step blurs it) and added over it, so
+    bright areas bloom;
+  - a vignette;
+  - then onto the window flat, or over a 32 x 24 grid bent like a tube's face ("Curvature", on
+    by default, `crt_curve`; the middle of each edge stays on the rectangle, the corners come in;
+    Arcade 0.025, TV 0.05, Soft 0.03).
+- Window checks: `crt=arcade|tv|soft` in a test ini and `PD_WINDOW_TEST=40,file.png` with a state
+  loaded (`PD_LOAD_STATE`).
+
 ## Planned (asked about, not started)
 
 Each one only when the user approves it.
 
 - Low resolutions for CRTs, Discord Rich Presence (needs a
-  Discord Application ID from the user), rewind, CRT shaders.
+  Discord Application ID from the user), rewind.
 - Boss Rush with the other bosses (an idea for later): Hi-Do and the Clone Incubator start their
   sections (easy); Hairbuster Riberts and Rugname end long sections; the Twin Ohumein-Conga is not
   found yet (`docs/BOSS_RUSH.md`, stage 4).

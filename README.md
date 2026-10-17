@@ -68,6 +68,8 @@ The game files are recognized by their hashes, not by their names.
   - 4:3 or square pixels, integer scaling up to 8K;
   - sharp, smooth or raw pixel filters;
   - scanlines and fullscreen;
+  - a CRT effect (arcade monitor, TV or soft): scanlines, phosphor mask, glow and an optional
+    curved screen;
   - V-sync that keeps audio in step on 60 Hz and high-refresh monitors.
 - **Controls:**
   - keyboard and gamepad for two players, remappable;

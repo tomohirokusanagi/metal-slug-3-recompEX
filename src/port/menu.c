@@ -48,7 +48,7 @@ enum {
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
     OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR, OP_RUNAHEAD, OP_PAD_CURSOR,
     /* settings */
-    OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES, OP_CRT,
+    OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES, OP_CRT, OP_CRT_CURVE,
     OP_VOLUME, OP_RUMBLE,
     OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN,
     /* controls (Settings > Keyboard / Gamepad): the player, the game's actions, the shortcuts */
@@ -82,7 +82,7 @@ PAGE(P_RECORDS, L_LIST, 0, "RECORDS", OP_REC_RUSH, OP_REC_RUSH_BOSSES, OP_REC_AR
      OP_REC_M1 + 3, OP_REC_M1 + 4, OP_REC_M1 + 5, OP_REC_M1 + 6, OP_REC_M1 + 7);
 PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 /* Settings: one tab each. */
-PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_CRT, OP_FILTER, OP_INTEGER, OP_SCANLINES,
+PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_CRT, OP_CRT_CURVE, OP_FILTER, OP_INTEGER, OP_SCANLINES,
      OP_VSYNC);
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_RUNAHEAD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
@@ -203,6 +203,7 @@ static const char *label_en(int op)
     case OP_FILTER: return "Filter";
     case OP_SCANLINES: return "Scanlines";
     case OP_CRT: return "CRT effect";
+    case OP_CRT_CURVE: return "Curvature";
     case OP_VOLUME: return "Volume";
     case OP_RUMBLE: return "Rumble";
     case OP_TURBO: return "Slowdown";
@@ -496,6 +497,7 @@ static void value(int op, char *b, size_t n)
     case OP_ASPECT: snprintf(b, n, "%s", T(ASPECT[cfg.aspect])); break;
     case OP_FILTER: snprintf(b, n, "%s", T(FILTER[cfg.filter])); break;
     case OP_SCANLINES: snprintf(b, n, "%s", T(cfg.scanlines ? "Yes" : "No")); break;
+    case OP_CRT_CURVE: snprintf(b, n, "%s", T(cfg.crt_curve ? "Yes" : "No")); break;
     case OP_CRT: {
         static const char *const CRT[CRT_COUNT] = {"Off", "Arcade", "TV", "Soft"};
         snprintf(b, n, "%s", T(CRT[cfg.crt]));
@@ -622,6 +624,7 @@ static const char *help_en(int op)
     case OP_BLOOD: return "Original: as set in the service menu (BLOOD, off in the US)";
     case OP_FILTER: return "Sharp: even pixels without blurry edges. Smooth: a softer image. Pixel: no filter";
     case OP_SCANLINES: return "Dark lines between the rows, like a CRT monitor";
+    case OP_CRT_CURVE: return "The tube's curved glass: the edges bow out a little (more on the TV style)";
     case OP_CRT:
         return "Like a tube screen. Arcade: an arcade monitor (RGB stripes). TV: a home TV (slot mask). "
                "Soft: scanlines and a little glow only";
@@ -724,6 +727,7 @@ static int available(int op)
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
     case OP_BIND_DEVICE: case OP_BIND_STYLE: case OP_BIND_PROFILE: return on_gamepad_tab();
     case OP_FILTER: case OP_SCANLINES: return !cfg.crt;        /* the CRT effect sets its own */
+    case OP_CRT_CURVE: return cfg.crt != 0;
     case OP_BOSS_BAR: return bossbar_supported();
     case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
     case OP_BOSS_RUSH: case OP_REC_RUSH: case OP_REC_RUSH_BOSSES: case OP_RES_RUSH_BEST: return bossrush_supported();
@@ -806,6 +810,7 @@ static void do_action(int op, int d)
     case OP_FILTER: cfg.filter = cycle(cfg.filter, d ? d : 1, FILTER_COUNT); break;
     case OP_SCANLINES: cfg.scanlines = !cfg.scanlines; break;
     case OP_CRT: cfg.crt = cycle(cfg.crt, d ? d : 1, CRT_COUNT); break;
+    case OP_CRT_CURVE: cfg.crt_curve = !cfg.crt_curve; break;
     case OP_VOLUME: step_percent(&cfg.volume, d); fe_apply_volume(); break;
     case OP_RUMBLE: step_percent(&cfg.rumble, d); rumble_strength(cfg.rumble); break;
     case OP_TURBO: cfg.turbo = cycle(cfg.turbo, d ? d : 1, 3); cpu_turbo = cfg.turbo; break;

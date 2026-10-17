@@ -150,6 +150,8 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"When you finish it, the game goes on with the next mission.", "Al terminarla, la partida sigue con la misión siguiente."},
     {"Select", "Seleccionar"},
     {"Change", "Cambiar"},
+    {"Curvature", "Curvatura"},
+    {"The tube's curved glass: the edges bow out a little (more on the TV style)", "El cristal curvo del tubo: los bordes se arquean un poco (más en el estilo TV)"},
     {"Gamepad hides the cursor", "El mando oculta el cursor"},
     {"Using the gamepad hides the mouse cursor, and the mouse stops moving the selection, until you move the mouse or press a key", "Al usar el mando se oculta el cursor del ratón y el ratón deja de mover la selección, hasta que muevas el ratón o pulses una tecla"},
     {"Profile", "Perfil"},

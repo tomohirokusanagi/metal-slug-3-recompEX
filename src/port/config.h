@@ -54,6 +54,7 @@ typedef struct {
     int vsync;                           /* vertical sync with the monitor */
     int integer_scale;                   /* the game image at a whole multiple of 224 lines */
     int crt;                             /* CRT_* (crt.h): off, Arcade, TV, Soft */
+    int crt_curve;                       /* the CRT effect's screen curvature */
     /* audio */
     int volume;                         /* 0-100 */
     /* game */
