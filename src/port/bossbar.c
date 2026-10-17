@@ -17,7 +17,8 @@
 
 typedef struct {
     uint32_t addr;
-    int full, life, engaged, boss, gone;  /* gone: frames since it died or left the list */
+    const ProfileBoss *boss;
+    int full, life, engaged, gone;        /* gone: frames since it died or left the list */
     int age;                              /* frames followed (a hit counts after MIN_AGE) */
     uint64_t last_hit;
 } Enemy;
@@ -40,13 +41,13 @@ static uint32_t l32(uint32_t a) { return (uint32_t)ng.ram[a & 0xFFFF] << 24 | (u
                                          (uint32_t)ng.ram[(a + 2) & 0xFFFF] << 8 | ng.ram[(a + 3) & 0xFFFF]; }
 static int w16(uint32_t a) { return ng.ram[a & 0xFFFF] << 8 | ng.ram[(a + 1) & 0xFFFF]; }
 
-/* The boss whose code runs the object (its full life), or 0. */
-static int is_boss(uint32_t routine)
+/* The boss whose code runs the object, or NULL. */
+static const ProfileBoss *boss_of(uint32_t routine)
 {
     for (int i = 0; i < game_profile.n_bosses; i++)
         if (routine >= game_profile.bosses[i].code_lo && routine <= game_profile.bosses[i].code_hi)
-            return game_profile.bosses[i].life > 0 ? game_profile.bosses[i].life : 1;
-    return 0;
+            return &game_profile.bosses[i];
+    return NULL;
 }
 
 void bossbar_frame(void)
@@ -61,7 +62,8 @@ void bossbar_frame(void)
         for (int i = 0; i < TRACKED; i++)
             if (e[i].addr == a && !e[i].gone) k = i;
         if (k < 0) {
-            if (dead || life < MIN_LIFE || life >= MAX_LIFE) continue;
+            const ProfileBoss *b = boss_of(l32(a));            /* only the bosses: other enemies have no bar */
+            if (!b || dead || life < MIN_LIFE || life >= MAX_LIFE) continue;
             /* a part with its parent's life (parts copy it every frame): the parent is the enemy */
             uint32_t parent = l32(a + 0xC);
             if (parent != head && parent >= 0x100000 && parent < 0x10F000 &&
@@ -70,7 +72,7 @@ void bossbar_frame(void)
             for (int i = 0; i < TRACKED && k < 0; i++)
                 if (!e[i].addr || e[i].gone > LINGER) k = i;
             if (k < 0) continue;
-            e[k] = (Enemy){a, life, life, 0, is_boss(l32(a)), 0, 0, 0};
+            e[k] = (Enemy){a, b, life, life, 0, 0, 0, 0};
         }
         seen[k] = 1;
         Enemy *x = &e[k];
@@ -78,8 +80,7 @@ void bossbar_frame(void)
         if (life < x->life && x->age >= MIN_AGE) { x->engaged = 1; x->last_hit = ng.frames; }
         x->age++;
         x->life = life;
-        if (!x->boss) x->boss = is_boss(l32(a));
-        if (x->boss > x->full) x->full = x->boss;                     /* known full life (a loaded game) */
+        if (x->boss->life > x->full) x->full = x->boss->life;         /* known full life (a loaded game) */
         if (dead) { x->life = 0; if (!x->gone) x->gone = 1; }
     }
     for (int i = 0; i < TRACKED; i++) {
@@ -111,8 +112,8 @@ const char *bossbar_describe(void)
 {
     int k = current();
     if (k < 0) describe[0] = 0;
-    else snprintf(describe, sizeof describe, "%s %06X %d/%d%s", e[k].boss ? "boss" : "enemy", (unsigned)e[k].addr,
-                  e[k].life, e[k].full, e[k].gone ? " dead" : "");
+    else snprintf(describe, sizeof describe, "%s %06X %d/%d%s", e[k].boss->name ? e[k].boss->name : "boss",
+                  (unsigned)e[k].addr, e[k].life, e[k].full, e[k].gone ? " dead" : "");
     return describe;
 }
 
@@ -145,11 +146,12 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
     fill(r, x, y, w * trail, h, 0xECE6D8, a);                     /* damage just taken */
     fill(r, x, y, w * shown, h, 0xF2A900, a);
     for (int i = 1; i < 10; i++) fill(r, x + w * i / 10.0f, y, SDL_max(1.0f, s * 0.5f), h, 0x0A0C0D, (int)(alpha * 160));
-    /* label, in the menu fonts at the output's pixel size */
-    const char *label = e[k].boss ? T("BOSS") : T("ENEMY");
+    /* the boss's name centered over the bar, in the menu fonts at the output's pixel size */
+    const char *label = e[k].boss->name ? e[k].boss->name : T("BOSS");
     float size = 9 * s;
     SDL_Color c = {0xF2, 0xA9, 0x00, (Uint8)a};
     SDL_Color shadow = {0, 0, 0, (Uint8)(alpha * 200)};
-    ui_text(r, UI_STENCIL, size, 0.5f * s, x + 0.6f * s, y - 7 * s + 0.6f * s, shadow, label);
-    ui_text(r, UI_STENCIL, size, 0.5f * s, x, y - 7 * s, c, label);
+    float cx = x + w / 2, ty = y - 7 * s;
+    ui_text_centered(r, UI_STENCIL, size, 0.5f * s, cx + 0.6f * s, ty + 0.6f * s, shadow, label);
+    ui_text_centered(r, UI_STENCIL, size, 0.5f * s, cx, ty, c, label);
 }

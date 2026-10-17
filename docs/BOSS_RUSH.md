@@ -113,16 +113,16 @@ boss's section against MAME"), not a Boss Rush matter.
 RAM: the game is the same with it on or off.
 
 - After every emulated frame it walks the object list (game profile: `object_list`,
-  `object_life`, `object_dead`) and follows the "big enemies": a life from 1000 to 0x6FFF (more is
-  indestructible scenery). A part whose life equals its parent's is skipped (the parent is the
+  `object_life`, `object_dead`) and follows the bosses only (since stage 4: other big enemies,
+  tanks and the like, had a bar too): an object whose routine is in a known boss's code
+  (`bosses` in the profile) with a life from 1000 to 0x6FFF (more is indestructible scenery). A part whose life equals its parent's is skipped (the parent is the
   enemy).
 - The bar appears at the first hit (the life going down after the enemy has been followed for 30
   frames: a part freed with its parent is not a fight), follows the one hit last, stays while it
   lives and fades out 1.5 s after its death.
-- An object whose routine is in a known boss's code (`bosses` in the profile, with its full life:
-  right after loading a game the bar still knows the full life) is labelled BOSS / JEFE, any other
-  ENEMY / ENEMIGO. Drawn over the game image's bottom, in the menus' colors and fonts, with a
-  light trail of the damage just taken.
+- The boss's name is centered over the bar (`name` in the profile; the full life too, when known:
+  right after loading a game the bar still knows it). Drawn over the game image's bottom, in the
+  menus' colors and fonts, with a light trail of the damage just taken.
 - Tests: `mslug3_bossbar_m1` (`PD_BOSSBAR=1` prints the bar's changes): the Mission 1 boss from its
   first hit to its death, never its part. Window check: `PD_SAVE_STATE=frame,file` (headless) and
   `PD_LOAD_STATE=file` with `PD_WINDOW_TEST=120,file.png,bossbar`.
@@ -194,3 +194,22 @@ with one credit: the game over ends the run.
   15 917. Window checks: `rushrun` (from the Game modes page), `rushresults` (the summary).
 - Not against MAME: the jumps between bosses are the port's own change to the game (like the
   cheats); each fight is the game's (stage 1).
+
+## Stage 4: the bosses' names, the Final Mission's other bosses
+
+Asked for by the user: the bar only for bosses, with the boss's name. The names are the series'
+(Metal Slug wiki). Mission 2's first boss are the Monoeyes (the tall one-eyed aliens), the second
+the Monoeye UFO (the dome).
+
+The Final Mission's other bosses, found with `analysisoss_rush\stage4\survey.sh` (a section
+started like Boss Rush, invincible, a bot, RAM every few frames, the objects with a life of 1000 or
+more):
+
+| Boss | Section (mission byte 4) | Life | Code |
+|---|---|---|---|
+| Hairbuster Riberts (the bomber) | 0 (to the sky) and 1 (sea of clouds); a bot facing left | 6500 | `0x4D13C`-`0x4D636` (its parts `0x4E0DE`- are left out) |
+| Hi-Do (Morden's helicopter) | 2 (Morden's space base), at its start | 5000 | `0x7FBCE`-`0x8029E` |
+| Rugname (the mothership) | 4 (space), its two parts | 1790, 2200 | `0xAB6B2`-`0xAB714` |
+| Clone Incubator | B (the clone room) | 2450 when first seen | `0x60BC4`-`0x60FBA` |
+
+Not found: the Twin Ohumein-Conga (Mission 1, the submarine route): the bots die before it.

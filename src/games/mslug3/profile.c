@@ -104,13 +104,18 @@ static const ProfileRush RUSH[] = {
 
 /* The bosses' code (docs/BOSS_RUSH.md, stage 1): the routines seen in their objects, with room. */
 static const ProfileBoss BOSSES[] = {
-    {0x0A4F00u, 0x0A5700u, 5000},   /* Mission 1: giant hermit crab */
-    {0x0A7B00u, 0x0A8400u, 3000},   /* Mission 2: first boss (its controller and the part with the life) */
-    {0x0E1E00u, 0x0E2100u, 4000},   /* Mission 2: second boss */
-    {0x045100u, 0x045A00u, 6500},   /* Mission 3: giant robot */
-    {0x073A00u, 0x074000u, 5000},   /* Mission 4: stone head */
-    {0x0B6900u, 0x0B6C00u, 2500},   /* Mission 5: fake final boss */
-    {0x09F4C8u, 0x09F700u, 8000},   /* Mission 5: final boss's parts */
+    {0x0A4F00u, 0x0A5700u, 5000, "HUGE HERMIT"},       /* Mission 1: giant hermit crab */
+    {0x0A7B00u, 0x0A8400u, 3000, "MONOEYES"},          /* Mission 2: first boss (its controller and the part with the life) */
+    {0x0E1E00u, 0x0E2100u, 4000, "MONOEYE UFO"},       /* Mission 2: second boss */
+    {0x045100u, 0x045A00u, 6500, "JUPITER KING"},      /* Mission 3: giant robot */
+    {0x073A00u, 0x074000u, 5000, "SOL DAE ROKKER"},    /* Mission 4: stone head */
+    {0x0B6900u, 0x0B6C00u, 2500, "FAKE ROOTMARS"},     /* Mission 5: fake final boss */
+    {0x09F4C8u, 0x09F700u, 8000, "ROOTMARS"},          /* Mission 5: final boss's parts */
+    /* stage 4 (docs/BOSS_RUSH.md): the Final Mission's other bosses; life 0: the first one seen */
+    {0x04D100u, 0x04E000u, 6500, "HAIRBUSTER RIBERTS"}, /* the bomber, in the sky */
+    {0x07FB00u, 0x080400u, 5000, "HI-DO"},             /* Morden's helicopter, at the space base */
+    {0x0AB600u, 0x0AB800u, 0, "RUGNAME"},              /* the mothership's two parts, in space */
+    {0x060B00u, 0x061000u, 0, "CLONE INCUBATOR"},      /* the clone room's capsule */
 };
 
 const GameProfile game_profile = {

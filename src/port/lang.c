@@ -59,7 +59,6 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"The life of bosses and big enemies, from their first hit (drawn over the game, the game is not changed)",
      "La vida de jefes y enemigos grandes, desde el primer impacto (se dibuja encima, el juego no cambia)"},
     {"BOSS", "JEFE"},
-    {"ENEMY", "ENEMIGO"},
     {"Infinite", "Infinitos"},
     {"Game", "Juego"},
     {"Controls", "Controles"},

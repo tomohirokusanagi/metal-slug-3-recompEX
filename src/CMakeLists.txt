@@ -397,8 +397,8 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                      COMMAND mslug3 --roms ${PD_ROMS} --headless --no-audio --frames 5000 --script ${boss}/bot_spray.txt)
             set_tests_properties(mslug3_bossbar_m1 PROPERTIES LABELS mslug3
                 ENVIRONMENT "PD_BOSSBAR=1;PD_DEVMODE=1;PD_DIPS=8008;PD_POKE=2400,10ED7A,0\;2400,10ED7B,4\;3700,10080A,0\;3700,10080B,A"
-                PASS_REGULAR_EXPRESSION "bossbar 3700: boss 1007BC 10/5000
-bossbar 3703: boss 1007BC 0/5000 dead"
+                PASS_REGULAR_EXPRESSION "bossbar 3700: HUGE HERMIT 1007BC 10/5000
+bossbar 3703: HUGE HERMIT 1007BC 0/5000 dead"
                 FAIL_REGULAR_EXPRESSION "enemy")
         endif()
         # Progress (progress.c): the last mission's step completes the game (Boss Rush's unlock, in

@@ -13,8 +13,9 @@ typedef struct { int type; const char *name; } CheatVehicle;
 typedef struct { int form; const char *name; } CheatForm;
 /* Boss Rush: a boss section (the start mission and section bytes) and the bosses in it. */
 typedef struct { uint8_t mission, section, bosses; } ProfileRush;
-/* A boss's code (its object's routine, +0, is between code_lo and code_hi) and its full life. */
-typedef struct { uint32_t code_lo, code_hi; int life; } ProfileBoss;
+/* A boss's code (its object's routine, +0, is between code_lo and code_hi), its full life and its
+   name (shown on the health bar). */
+typedef struct { uint32_t code_lo, code_hi; int life; const char *name; } ProfileBoss;
 enum { DEV_MENU_SELECT_D = 1, DEV_MENU_D_SELECT = 2 };
 
 /* Sound driver commands: driver mode (00 music, 10 effects, 11 voices), command, duration in
