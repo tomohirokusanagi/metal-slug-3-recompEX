@@ -1,6 +1,18 @@
 # metal-slug-3-recomp
 
-<!-- A word from the author: space for the author's own note (as in metal-slug-x-recomp). -->
+## A word from the author
+
+Hey everyone, real human here! Keep in mind that this was vibe coded, so it may have some
+errors. This started as a personal project just to play MSX on my PS Vita, lol (which is still
+on my to-do list), but I figured it could be a step forward for Metal Slug ports. I have no
+prior coding experience, nor do I intend to learn, so feel free to use this however you like. I
+asked Claude to add some things I wanted that I think could be useful.
+
+If you find any bugs, please report them and I'll ask Claude to fix them c:
+
+Enjoy!
+
+---
 
 A native Windows port of **Metal Slug 3** (Neo Geo MVS, 2000), built by statically recompiling
 the game's 68000 program to C and reimplementing the Neo Geo hardware around it. It follows the
