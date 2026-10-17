@@ -116,7 +116,11 @@ The game files are recognized by their hashes, not by their names.
 Every control and shortcut can be changed in **Settings > Keyboard** and **Settings > Gamepad**:
 a list with each action's key or button and a picture of the keyboard or gamepad showing what
 each one does. Select a row and press the new key or button; one already in use swaps places.
-The triggers count as buttons. Back + Start always opens the menu.
+The triggers and the sticks' directions count as buttons (arcade sticks whose lever is a stick
+work too). Each player picks which gamepad they use, its type (Xbox, PlayStation, Nintendo or
+arcade stick, for the names and the picture) and one of four gamepad profiles; a profile chosen
+with a gamepad connected loads by itself when that gamepad connects again. Back + Start always
+opens the menu.
 
 Settings, saves, records and screenshots are kept in `%APPDATA%\ProjectoDecompile\mslug3\`. If
 you create a folder named `save` next to the executable, they are kept there instead, so the port

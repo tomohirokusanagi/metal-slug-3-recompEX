@@ -95,11 +95,19 @@ going through the whole list, with a picture of the device.
     arcade stick picture is a lever (the D-pad or the left stick, as the stick's switch makes it)
     and eight buttons in two rows as XInput sticks map them (Mayflash F300: X Y RB LB over
     A B RT LT), the small buttons on top.
-  - "Restore defaults" moved up (fourth row) and asks for a second press within 3 s.
+  - "Profile" (third row): four gamepad profiles, each a mapping and a type
+    (`[gamepad_profile1]`... in the ini, `profile=` in `[gamepad1]` / `[gamepad2]`). Each player
+    uses one; the list edits it (`button[]` / `pad_style[]` are the working copy, stored back on
+    every change). The profile chosen with a gamepad connected is linked to that gamepad's GUID
+    and loads by itself when it connects (one Xbox pad, one arcade stick). Older ini files: each
+    player's mapping becomes profiles 1 and 2.
+  - "Restore defaults" moved up (fifth row) and asks for a second press within 3 s; on the
+    Gamepad tab it resets this player's profile and the gamepad shortcuts.
   - On the gamepad picture the callouts go top to bottom by their part's height (fewer crossing
     lines); bound stick directions show as arrows around the sticks.
 - **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `padstick` (the
-  left stick pushed up while "Up" waits: it gets `leftstick_up`), `padcapture`, `kbcapture`
+  left stick pushed up while "Up" waits: it gets `leftstick_up`), `padprofile` (profile 2,
+  linked to the connected gamepad), `padcapture`, `kbcapture`
   (a row waiting for its key), `kbscroll` (the list scrolled to the shortcuts), `kbswap` ("Down"
   gets Z, the fire key: they swap, as the ini then says), `hotkeys` (next slot and quick save
   through their shortcuts).

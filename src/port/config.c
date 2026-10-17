@@ -124,6 +124,13 @@ void config_defaults(Config *c)
         c->hk_key[h] = hk[h];
         c->hk_pad[h] = PAD_NONE;
     }
+    for (int k = 0; k < PAD_PROFILES; k++) {
+        memcpy(c->profile[k].button, b, sizeof c->profile[k].button);
+        c->profile[k].style = PAD_STYLE_AUTO;
+        c->profile[k].guid[0] = 0;
+    }
+    c->pad_profile[0] = 0;
+    c->pad_profile[1] = 1;
     c->hk_pad[HK_MENU] = SDL_GAMEPAD_BUTTON_GUIDE;
     c->hk_pad[HK_FAST] = PAD_RT;
     c->hk_pad[HK_SCREENSHOT] = SDL_GAMEPAD_BUTTON_MISC1;
@@ -171,11 +178,44 @@ static int player_section(const char *s, const char *prefix)
     return s[n] - '1';
 }
 
+void config_profile_load(Config *c, int player)
+{
+    const PadProfile *p = &c->profile[c->pad_profile[player & 1]];
+    memcpy(c->button[player & 1], p->button, sizeof p->button);
+    c->pad_style[player & 1] = p->style;
+}
+
+void config_profile_store(Config *c, int player)
+{
+    int j = player & 1;
+    PadProfile *p = &c->profile[c->pad_profile[j]];
+    memcpy(p->button, c->button[j], sizeof p->button);
+    p->style = c->pad_style[j];
+    if (c->pad_profile[!j] == c->pad_profile[j]) config_profile_load(c, !j);
+}
+
+int config_profile_of(const Config *c, const char *guid)
+{
+    for (int k = 0; guid && *guid && k < PAD_PROFILES; k++)
+        if (!strcmp(c->profile[k].guid, guid)) return k;
+    return -1;
+}
+
+/* "gamepad_profile1" -> 0... (-1 if not a profile section). */
+static int profile_section(const char *s)
+{
+    static const char P[] = "gamepad_profile";
+    if (strncmp(s, P, sizeof P - 1) || s[sizeof P - 1] < '1' || s[sizeof P - 1] > '0' + PAD_PROFILES || s[sizeof P])
+        return -1;
+    return s[sizeof P - 1] - '1';
+}
+
 int config_load(Config *c, const char *path)
 {
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     char line[1200], section[64] = "";
+    int profiles = 0;                    /* the file has profiles (older ones: each player's mapping) */
     while (fgets(line, sizeof line, f)) {
         char *l = trim(line);
         if (!*l || *l == ';' || *l == '#') continue;
@@ -226,11 +266,19 @@ int config_load(Config *c, const char *path)
         } else if ((j = player_section(section, "keyboard")) >= 0 || (j = player_section(section, "teclado")) >= 0) {
             int a = lookup(ACTION_KEY, ACTION_KEY_OLD, ACT_COUNT, k, -1);
             if (a >= 0) c->key[j][a] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
+        } else if ((j = profile_section(section)) >= 0) {
+            PadProfile *p = &c->profile[j];
+            int a = lookup(ACTION_KEY, NULL, ACT_COUNT, k, -1);
+            profiles = 1;
+            if (a >= 0) p->button[a] = pad_input_from_name(v);
+            else if (!strcmp(k, "style")) p->style = lookup(STYLE_NAME, NULL, PAD_STYLE_COUNT, v, p->style);
+            else if (!strcmp(k, "device")) snprintf(p->guid, sizeof p->guid, "%s", v);
         } else if ((j = player_section(section, "gamepad")) >= 0 || (j = player_section(section, "mando")) >= 0) {
             int a = lookup(ACTION_KEY, ACTION_KEY_OLD, ACT_COUNT, k, -1);
             if (a >= 0) c->button[j][a] = pad_input_from_name(v);
             else if (!strcmp(k, "device")) snprintf(c->pad_guid[j], sizeof c->pad_guid[j], "%s", v);
             else if (!strcmp(k, "style")) c->pad_style[j] = lookup(STYLE_NAME, NULL, PAD_STYLE_COUNT, v, c->pad_style[j]);
+            else if (!strcmp(k, "profile")) c->pad_profile[j] = integer(v, 1, PAD_PROFILES, c->pad_profile[j] + 1) - 1;
         } else if (!strcmp(section, "shortcuts")) {
             int h = lookup(HOTKEY_KEY, NULL, HK_COUNT, k, -1);
             if (h >= 0) c->hk_key[h] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
@@ -240,6 +288,15 @@ int config_load(Config *c, const char *path)
         }
     }
     fclose(f);
+    /* the working copies come from the profiles; a file without them gives each player's
+       mapping to profiles 1 and 2 */
+    for (int j = 0; j < 2; j++) {
+        if (profiles) config_profile_load(c, j);
+        else {
+            c->pad_profile[j] = j;
+            config_profile_store(c, j);
+        }
+    }
     return 0;
 }
 
@@ -289,10 +346,15 @@ int config_save(const Config *c, const char *path)
             fprintf(f, "%s=%s\n", ACTION_KEY[a],
                     c->key[j][a] != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(c->key[j][a]) : "");
         fprintf(f, "\n[gamepad%d]\n; device: the gamepad this player uses (empty: in connection order)\ndevice=%s\n"
-                   "; style: auto, xbox, playstation, nintendo or arcade (button names and the menu's picture)\nstyle=%s\n",
-                j + 1, c->pad_guid[j], STYLE_NAME[c->pad_style[j]]);
+                   "; profile: the gamepad profile (1-%d) this player uses\nprofile=%d\n",
+                j + 1, c->pad_guid[j], PAD_PROFILES, c->pad_profile[j] + 1);
+    }
+    for (int k = 0; k < PAD_PROFILES; k++) {
+        const PadProfile *p = &c->profile[k];
+        fprintf(f, "\n[gamepad_profile%d]\n; style: auto, xbox, playstation, nintendo or arcade; device: the gamepad "
+                   "it loads with\nstyle=%s\ndevice=%s\n", k + 1, STYLE_NAME[p->style], p->guid);
         for (int a = 0; a < ACT_COUNT; a++) {
-            const char *n = pad_input_name(c->button[j][a]);
+            const char *n = pad_input_name(p->button[a]);
             fprintf(f, "%s=%s\n", ACTION_KEY[a], n ? n : "");
         }
     }

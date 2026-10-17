@@ -36,6 +36,14 @@ enum { AUTO_OFF, AUTO_BUTTON, AUTO_FIRE, AUTO_COUNT };
 #define AUTO_SPEEDS 3                   /* 10 (the pistol's maximum), 7.5 and 5 per second */
 extern const int AUTO_PERIOD[AUTO_SPEEDS];  /* frames per press: 6, 8, 12 */
 
+/* A gamepad profile: a mapping and a type, linked to the gamepad (SDL GUID) it was last chosen with. */
+#define PAD_PROFILES 4
+typedef struct {
+    int button[ACT_COUNT];               /* PAD_* */
+    int style;                           /* PAD_STYLE_* */
+    char guid[40];                       /* "" = not linked */
+} PadProfile;
+
 typedef struct {
     /* video */
     int scale;                          /* initial window size (x 224 lines) */
@@ -72,6 +80,9 @@ typedef struct {
     int hk_pad[HK_COUNT];                /* PAD_* */
     char pad_guid[2][40];                /* the gamepad each player uses (SDL GUID); "" = in connection order */
     int pad_style[2];                    /* PAD_STYLE_* */
+    /* gamepad profiles: button[] / pad_style[] are the working copy of each player's profile */
+    PadProfile profile[PAD_PROFILES];
+    int pad_profile[2];                  /* each player's profile (0-3) */
 } Config;
 
 extern const char *const ACTION_KEY[ACT_COUNT];   /* file keys: "up", "a"... */
@@ -85,6 +96,11 @@ const char *pad_input_name(int in);
 int pad_input_from_name(const char *s);
 
 void config_defaults(Config *c);
+/* A player's profile into their working copy (button[], pad_style[]), and back (the other player
+   on the same profile gets it too); the profile linked to a gamepad GUID (-1 if none). */
+void config_profile_load(Config *c, int player);
+void config_profile_store(Config *c, int player);
+int config_profile_of(const Config *c, const char *guid);
 /* Reads the file over the current values (missing keys keep their value). */
 int config_load(Config *c, const char *path);
 int config_save(const Config *c, const char *path);

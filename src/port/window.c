@@ -252,6 +252,15 @@ static void guid_of(SDL_JoystickID id, char *b, int n)
     SDL_GUIDToString(SDL_GetGamepadGUIDForID(id), b, n);
 }
 
+/* A gamepad now player p's: the profile linked to it, if any, becomes theirs. */
+static void pad_profile(int p, const char *guid)
+{
+    int k = config_profile_of(&cfg, guid);
+    if (k < 0 || k == cfg.pad_profile[p]) return;
+    cfg.pad_profile[p] = k;
+    config_profile_load(&cfg, p);
+}
+
 /* A gamepad connected: the player it is remembered for (cfg.pad_guid), else the first player
    without one. A player's remembered gamepad takes their slot back from another one. */
 static void pad_added(SDL_JoystickID id)
@@ -277,7 +286,10 @@ static void pad_added(SDL_JoystickID id)
         if (!pads[j]) slot = j;
     if (slot < 0) return;
     pads[slot] = SDL_OpenGamepad(id);
-    if (pads[slot]) fe_notify(T("Gamepad %d: %s"), slot + 1, SDL_GetGamepadName(pads[slot]));
+    if (pads[slot]) {
+        fe_notify(T("Gamepad %d: %s"), slot + 1, SDL_GetGamepadName(pads[slot]));
+        pad_profile(slot, guid);
+    }
 }
 
 SDL_Gamepad *fe_player_gamepad(int p) { return pads[p & 1]; }
@@ -306,7 +318,9 @@ void fe_cycle_gamepad(int p, int d)
     if (g) {
         guid_of(id, cfg.pad_guid[p], sizeof cfg.pad_guid[p]);
         fe_notify(T("Gamepad %d: %s"), p + 1, SDL_GetGamepadName(g));
+        pad_profile(p, cfg.pad_guid[p]);
     }
+    if (pads[!p]) pad_profile(!p, cfg.pad_guid[!p]);
 }
 
 static void pad_removed(SDL_JoystickID id)
@@ -1237,8 +1251,10 @@ int window_run(const Options *o)
         if (!strcmp(extra, "kbswap")) test_tab = 3, test_capture = 2;
         /* padstick: on the gamepad tab, "Up" gets the left stick pushed up (a lever: the first
            gamepad connected must be there) */
-        if (!strcmp(extra, "padstick")) test_tab = 4, test_rows = 4, test_capture = 3;
-        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = test_tab == 4 ? 5 : 3; }
+        if (!strcmp(extra, "padstick")) test_tab = 4, test_rows = 5, test_capture = 3;
+        /* padprofile: the gamepad tab's Profile row, one step right (profile 2, linked to the gamepad) */
+        if (!strcmp(extra, "padprofile")) test_tab = 4, test_rows = 2, test_capture = 4;
+        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = test_tab == 4 ? 7 : 3; }
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
@@ -1260,7 +1276,8 @@ int window_run(const Options *o)
                 menu_navigate(4);
                 for (int i = 0; i < test_tab; i++) menu_navigate(10);
                 for (int i = 0; i < test_rows; i++) menu_navigate(1);
-                if (test_capture) menu_navigate(4);
+                if (test_capture == 4) menu_navigate(3);
+                else if (test_capture) menu_navigate(4);
                 if (test_capture == 2) {
                     SDL_Event k = {0};
                     k.type = SDL_EVENT_KEY_DOWN;

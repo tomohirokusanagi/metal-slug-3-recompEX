@@ -52,7 +52,7 @@ enum {
     OP_VOLUME, OP_RUMBLE,
     OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN,
     /* controls (Settings > Keyboard / Gamepad): the player, the game's actions, the shortcuts */
-    OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_STYLE, OP_BIND_HEAD_GAME, OP_BIND_ACT, OP_BIND_ACT_LAST = OP_BIND_ACT + ACT_COUNT - 1,
+    OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_PROFILE, OP_BIND_STYLE, OP_BIND_HEAD_GAME, OP_BIND_ACT, OP_BIND_ACT_LAST = OP_BIND_ACT + ACT_COUNT - 1,
     OP_BIND_HEAD_HK, OP_BIND_HK, OP_BIND_HK_LAST = OP_BIND_HK + HK_COUNT - 1, OP_BIND_RESET,
     /* extras */
     OP_DEBUG, OP_SERVICE, OP_RESET, OP_CHEATS, OP_DEBUG_PAGE,
@@ -87,7 +87,7 @@ PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_C
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_RUNAHEAD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
 PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
-PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_STYLE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
+PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_PROFILE, OP_BIND_STYLE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
 PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
@@ -214,6 +214,7 @@ static const char *label_en(int op)
     case OP_BIND_PLAYER: return "Player";
     case OP_BIND_DEVICE: return "Gamepad";
     case OP_BIND_STYLE: return "Gamepad type";
+    case OP_BIND_PROFILE: return "Profile";
     case OP_BIND_HEAD_GAME: return "Game controls";
     case OP_BIND_HEAD_HK: return "Shortcuts";
     case OP_BIND_RESET: return "Restore defaults";
@@ -400,7 +401,7 @@ static const char *bind_text(int op)
 
 static void bind_clear(int op)
 {
-    if (on_gamepad_tab()) { *pad_slot(op) = PAD_NONE; return; }
+    if (on_gamepad_tab()) { *pad_slot(op) = PAD_NONE; config_profile_store(&cfg, bind_player); return; }
     if (op == OP_BIND_HK + HK_MENU) { fe_notify(T("The menu needs a key")); return; }
     *key_slot(op) = SDL_SCANCODE_UNKNOWN;
 }
@@ -445,6 +446,7 @@ static void bind_pad(int op, int in)
         if (&cfg.hk_pad[h] != slot && cfg.hk_pad[h] == in) { other = &cfg.hk_pad[h]; who = other_name(1, 0, h); }
     if (other) { *other = old; fe_notify(T("Swapped with %s"), who); }
     *slot = in;
+    config_profile_store(&cfg, bind_player);
 }
 
 /* The current tab's defaults, for both players and the shortcuts. */
@@ -453,7 +455,9 @@ static void bind_defaults(void)
     Config d;
     config_defaults(&d);
     if (on_gamepad_tab()) {
-        memcpy(cfg.button, d.button, sizeof cfg.button);
+        memcpy(cfg.button[bind_player], d.button[bind_player], sizeof cfg.button[0]);   /* this player's profile */
+        cfg.pad_style[bind_player] = PAD_STYLE_AUTO;
+        config_profile_store(&cfg, bind_player);
         memcpy(cfg.hk_pad, d.hk_pad, sizeof cfg.hk_pad);
     } else {
         memcpy(cfg.key, d.key, sizeof cfg.key);
@@ -571,10 +575,11 @@ static void value(int op, char *b, size_t n)
         break;
     case OP_DEVMODE: snprintf(b, n, "%s", T(cfg.devmode ? "Yes" : "No")); break;
     case OP_BIND_PLAYER: snprintf(b, n, "%d", bind_player + 1); break;
-    case OP_BIND_STYLE: {
+    case OP_BIND_STYLE: case OP_BIND_PROFILE: {
         static const char *const STYLE[PAD_STYLE_COUNT] = {"Automatic", "Xbox / XInput", "PlayStation", "Nintendo",
                                                            "Arcade stick"};
-        snprintf(b, n, "%s", T(STYLE[cfg.pad_style[bind_player]]));
+        if (op == OP_BIND_STYLE) snprintf(b, n, "%s", T(STYLE[cfg.pad_style[bind_player]]));
+        else snprintf(b, n, "%d  ·  %s", cfg.pad_profile[bind_player] + 1, T(STYLE[cfg.pad_style[bind_player]]));
         break;
     }
     case OP_BIND_DEVICE: {
@@ -625,11 +630,14 @@ static const char *help_en(int op)
     case OP_AUTO_SPEED: return "Shots per second of the autofire";
     case OP_BIND_PLAYER: return "The game controls of player 1 or 2; the shortcuts are shared by both";
     case OP_BIND_DEVICE: return "Which of the connected gamepads this player uses; remembered for next time";
+    case OP_BIND_PROFILE:
+        return "Four gamepad setups, each with its buttons and type. The one you choose with a gamepad connected "
+               "loads by itself when that gamepad connects again";
     case OP_BIND_STYLE:
         return "The buttons' names and the picture: as detected, or as your gamepad prints them. Arcade stick: "
                "a lever and eight buttons (XInput sticks such as Mayflash's)";
     case OP_BIND_RESET:
-        return on_gamepad_tab() ? "The default buttons of this tab, for both players"
+        return on_gamepad_tab() ? "The default buttons of this player's profile and of the shortcuts"
                                 : "The default keys of this tab, for both players";
     case OP_SERVICE: return "BIOS menu: difficulty, lives, time (also with F2)";
     case OP_SOUNDS: return "Listen to the music, voices and effects of the game";
@@ -709,7 +717,7 @@ static int available(int op)
     case OP_RESUME: return fe_resume_available();
     case OP_MISSIONS: return progress_supported();
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
-    case OP_BIND_DEVICE: case OP_BIND_STYLE: return on_gamepad_tab();
+    case OP_BIND_DEVICE: case OP_BIND_STYLE: case OP_BIND_PROFILE: return on_gamepad_tab();
     case OP_FILTER: case OP_SCANLINES: return !cfg.crt;        /* the CRT effect sets its own */
     case OP_BOSS_BAR: return bossbar_supported();
     case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
@@ -806,7 +814,24 @@ static void do_action(int op, int d)
     case OP_START_SCREEN: cfg.start_screen = !cfg.start_screen; break;
     case OP_BIND_PLAYER: bind_player = !bind_player; break;
     case OP_BIND_DEVICE: fe_cycle_gamepad(bind_player, d ? d : 1); break;
-    case OP_BIND_STYLE: cfg.pad_style[bind_player] = cycle(cfg.pad_style[bind_player], d ? d : 1, PAD_STYLE_COUNT); break;
+    case OP_BIND_STYLE:
+        cfg.pad_style[bind_player] = cycle(cfg.pad_style[bind_player], d ? d : 1, PAD_STYLE_COUNT);
+        config_profile_store(&cfg, bind_player);
+        break;
+    case OP_BIND_PROFILE: {
+        int p = bind_player;
+        cfg.pad_profile[p] = cycle(cfg.pad_profile[p], d ? d : 1, PAD_PROFILES);
+        config_profile_load(&cfg, p);
+        SDL_Gamepad *g = fe_player_gamepad(p);
+        if (g) {                                         /* linked to this gamepad, and only this profile */
+            char guid[40];
+            SDL_GUIDToString(SDL_GetGamepadGUIDForID(SDL_GetGamepadID(g)), guid, sizeof guid);
+            for (int k = 0; k < PAD_PROFILES; k++)
+                if (!strcmp(cfg.profile[k].guid, guid)) cfg.profile[k].guid[0] = 0;
+            snprintf(cfg.profile[cfg.pad_profile[p]].guid, sizeof cfg.profile[0].guid, "%s", guid);
+        }
+        break;
+    }
     case OP_BIND_RESET: {                              /* a second press within 3 s confirms */
         static Uint64 armed;
         if (d) break;
