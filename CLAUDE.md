@@ -102,6 +102,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 4. Profile and frontend | **Closed** (2026-10-15). See `docs/PHASE4_PROFILE.md`. `ctest`: 59/59 (interpreter-only 55/55). |
 | 5. Universal loader (GOG / Steam / MAME set) | **Closed** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
 | 6. Publishing on GitHub (`AlmazProud/metal-slug-3-recomp`) | **Closed** (2026-10-17). Public repository, release v1.0.0. See `docs/PHASE6_RELEASE.md`. `ctest`: 82/82 (interpreter-only 78/78). |
+| After Phase 6 | v1.1.0 (2026-10-17): Keyboard / Gamepad tabs with configurable shortcuts and device pictures, run-ahead (`docs/QOL_FEATURES.md`). `ctest`: 84/84 (interpreter-only 80/80). |
 
 ### Phase 3: result
 
