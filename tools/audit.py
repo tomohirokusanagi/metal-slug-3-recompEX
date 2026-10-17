@@ -34,7 +34,17 @@ BASE64_RUN = re.compile(rb"[A-Za-z0-9+/]{200,}={0,2}")
 BYTE_ARRAY = re.compile(rb"(?:0x[0-9A-Fa-f]{2}\s*,\s*){64,}")
 RELEASE_FILES = {"mslug3.exe", "SDL3.dll", "LICENSE.txt", "README.txt", "THIRD_PARTY.md",
                  "licenses/SDL3.txt", "licenses/Musashi.txt", "licenses/ymfm.txt",
-                 "licenses/chips-z80.txt", "game/PUT_YOUR_GAME_HERE.txt"}
+                 "licenses/chips-z80.txt", "licenses/stb_truetype.txt", "licenses/OFL-BlackOpsOne.txt",
+                 "licenses/OFL-ChakraPetch.txt", "game/PUT_YOUR_GAME_HERE.txt"}
+# Byte arrays allowed outside external/, one by one, each with its reason (checked by the ROM
+# search like every other file):
+BYTE_ARRAY_OK = {
+    # The CMC42 sprite encryption's key tables (the cipher's parameters, learned from MAME as a
+    # black box with synthetic patterns, docs/PHASE5_LOADER.md): no game data. They let the port
+    # load MAME's encrypted set, as MAME and FinalBurn Neo do; the GOG / Steam files do not need
+    # them. Kept by the user's decision (Phase 6).
+    "src/games/mslug3/cmc_tables.h",
+}
 
 
 class RomIndex:
@@ -150,8 +160,8 @@ def audit_history(pieces) -> list[str]:
         if b"\0" in data:
             problems.append(f"{path}: binary content (NUL bytes)")
         for rx, what in ((HEX_RUN, "hex"), (BASE64_RUN, "base64"), (BYTE_ARRAY, "byte array")):
-            if rx is BYTE_ARRAY and path.startswith("external/"):
-                continue                # upstream libraries' own opcode / cycle tables
+            if rx is BYTE_ARRAY and (path.startswith("external/") or path in BYTE_ARRAY_OK):
+                continue                # upstream libraries' own tables; BYTE_ARRAY_OK
             m = rx.search(data)
             if m:
                 problems.append(f"{path}: long {what} run at offset {m.start()}")

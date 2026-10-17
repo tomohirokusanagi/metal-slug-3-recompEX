@@ -98,9 +98,9 @@ The game files are recognized by their hashes, not by their names.
 | F3 | Debug panel |
 | F4 | Developers' menu (with developer mode on, during a mission) |
 
-Settings, saves and records are kept in `%APPDATA%\ProjectoDecompile\mslug3\`. With a `save`
-folder next to the executable (as in the release zip) they are kept there instead, so the port is
-portable.
+Settings, saves, records and screenshots are kept in `%APPDATA%\ProjectoDecompile\mslug3\`. If
+you create a folder named `save` next to the executable, they are kept there instead, so the port
+is portable (for example on a USB drive).
 
 ## How it works
 
