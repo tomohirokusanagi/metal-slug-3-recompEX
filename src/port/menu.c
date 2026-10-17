@@ -1166,6 +1166,342 @@ static void bind_chip(float right, float y, int op, int selected)
     text(UI_BOLD, 15, 0.5f, x + 12, y, dim ? C_DIM : C_TEXT, t);
 }
 
+/* ------------------------------------------------------------------ drawing: the controls' pictures */
+/* The Keyboard and Gamepad tabs draw the device on the right: every key or button bound for the
+   tab's player (amber), to a shortcut (cyan) or to the other player (faint amber); the selected
+   row's one blinks, with its name. Drawn with shapes, no images. */
+#define C_HK 0x6FC3D3u                         /* the shortcuts */
+
+/* A filled circle. */
+static void disc(float cx, float cy, float r, uint32_t c, int a)
+{
+    SDL_FColor fc = {(c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f, a / 255.0f};
+    SDL_Vertex v[26];
+    int idx[72];
+    v[0] = (SDL_Vertex){{cx, cy}, fc, {0, 0}};
+    for (int i = 0; i < 24; i++) {
+        float t = i * 6.2831853f / 24;
+        v[i + 1] = (SDL_Vertex){{cx + SDL_cosf(t) * r, cy + SDL_sinf(t) * r}, fc, {0, 0}};
+        idx[3 * i] = 0;
+        idx[3 * i + 1] = i + 1;
+        idx[3 * i + 2] = (i + 1) % 24 + 1;
+    }
+    SDL_RenderGeometry(R, NULL, v, 25, idx, 72);
+}
+
+/* A line of thickness t. */
+static void line(float x0, float y0, float x1, float y1, float t, uint32_t c, int a)
+{
+    float dx = x1 - x0, dy = y1 - y0, l = SDL_sqrtf(dx * dx + dy * dy);
+    if (l <= 0) return;
+    float nx = -dy / l * t / 2, ny = dx / l * t / 2;
+    float p[8] = {x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny};
+    poly(p, 4, c, a);
+}
+
+/* An arrow head pointing right (0), up (1), down (2) or left (3). */
+static void arrow(float x, float y, float s, int dir, uint32_t c)
+{
+    if (dir < 3) { triangle(x, y, s, dir, c); return; }
+    float h = s / 2, p[6] = {x + h * 0.8f, y - h, x - h * 0.9f, y, x + h * 0.8f, y + h};
+    poly(p, 3, c, 255);
+}
+
+/* What a key does for the tab's player: 1 a game action, 2 a shortcut, 3 the other player's
+   action, 0 nothing; *name: its label. */
+static int key_use(SDL_Scancode sc, const char **name)
+{
+    if (sc == SDL_SCANCODE_UNKNOWN) return 0;
+    for (int a = 0; a < ACT_COUNT; a++)
+        if (cfg.key[bind_player][a] == sc) { *name = T(ACTION_LABEL[a]); return 1; }
+    for (int h = 0; h < HK_COUNT; h++)
+        if (cfg.hk_key[h] == sc) { *name = T(HOTKEY_LABEL[h]); return 2; }
+    for (int a = 0; a < ACT_COUNT; a++)
+        if (cfg.key[!bind_player][a] == sc) { *name = T(ACTION_LABEL[a]); return 3; }
+    return 0;
+}
+
+static int pad_use(int in, const char **name)
+{
+    if (in == PAD_NONE) return 0;
+    for (int a = 0; a < ACT_COUNT; a++)
+        if (cfg.button[bind_player][a] == in) { *name = T(ACTION_LABEL[a]); return 1; }
+    for (int h = 0; h < HK_COUNT; h++)
+        if (cfg.hk_pad[h] == in) { *name = T(HOTKEY_LABEL[h]); return 2; }
+    return 0;
+}
+
+static uint32_t use_color(int use) { return use == 2 ? C_HK : C_ACCENT; }
+
+/* The colors' legend and the selected row ("DOWN  ·  Z") under a picture; returns the height. */
+static float art_footer(float x, float y, float w, int op)
+{
+    static const struct { const char *what; int use; } L[3] = {{"Player %d", 1}, {"Shortcut", 2}, {"Other player", 3}};
+    float lx = x;
+    for (int i = 0; i < (on_gamepad_tab() ? 2 : 3); i++) {
+        char b[48];
+        snprintf(b, sizeof b, T(L[i].what), bind_player + 1);
+        fill(lx, y - 6, 12, 12, use_color(L[i].use), L[i].use == 3 ? 90 : 255);
+        lx += 18;
+        lx += text(UI_SEMIBOLD, 13, 0.5f, lx, y, C_MUTED, b) + 22;
+    }
+    if (!is_bind(op)) return 24;
+    const char *t = bind_text(op);
+    float y2 = y + 34;
+    fill(x, y2 - 20, w, 40, C_GROUND, 255);
+    outline(x, y2 - 20, w, 40, 1, C_LINE);
+    const char *name = up(label(op));
+    text(UI_STENCIL, fit(UI_STENCIL, 18, 1, name, w * 0.55f), 1, x + 14, y2, C_ACCENT, name);
+    text_r(UI_BOLD, 17, 0.5f, x + w - 14, y2, t ? C_TEXT : C_DIM, t ? t : "—");
+    return 24 + 54;
+}
+
+typedef struct { SDL_Scancode sc; float x, y, w; const char *cap; } KeyCap;
+static const KeyCap KEYS[] = {
+    {SDL_SCANCODE_ESCAPE, 0.0f, 0.0f, 1.0f, "Esc"},
+    {SDL_SCANCODE_F1, 2.0f, 0.0f, 1.0f, "F1"},
+    {SDL_SCANCODE_F2, 3.0f, 0.0f, 1.0f, "F2"},
+    {SDL_SCANCODE_F3, 4.0f, 0.0f, 1.0f, "F3"},
+    {SDL_SCANCODE_F4, 5.0f, 0.0f, 1.0f, "F4"},
+    {SDL_SCANCODE_F5, 6.5f, 0.0f, 1.0f, "F5"},
+    {SDL_SCANCODE_F6, 7.5f, 0.0f, 1.0f, "F6"},
+    {SDL_SCANCODE_F7, 8.5f, 0.0f, 1.0f, "F7"},
+    {SDL_SCANCODE_F8, 9.5f, 0.0f, 1.0f, "F8"},
+    {SDL_SCANCODE_F9, 11.0f, 0.0f, 1.0f, "F9"},
+    {SDL_SCANCODE_F10, 12.0f, 0.0f, 1.0f, "F10"},
+    {SDL_SCANCODE_F11, 13.0f, 0.0f, 1.0f, "F11"},
+    {SDL_SCANCODE_F12, 14.0f, 0.0f, 1.0f, "F12"},
+    {SDL_SCANCODE_PRINTSCREEN, 15.25f, 0.0f, 1.0f, "PrtSc"},
+    {SDL_SCANCODE_SCROLLLOCK, 16.25f, 0.0f, 1.0f, "ScrLk"},
+    {SDL_SCANCODE_PAUSE, 17.25f, 0.0f, 1.0f, "Pause"},
+    {SDL_SCANCODE_GRAVE, 0.0f, 1.25f, 1.0f, "`"},
+    {SDL_SCANCODE_1, 1.0f, 1.25f, 1.0f, "1"},
+    {SDL_SCANCODE_2, 2.0f, 1.25f, 1.0f, "2"},
+    {SDL_SCANCODE_3, 3.0f, 1.25f, 1.0f, "3"},
+    {SDL_SCANCODE_4, 4.0f, 1.25f, 1.0f, "4"},
+    {SDL_SCANCODE_5, 5.0f, 1.25f, 1.0f, "5"},
+    {SDL_SCANCODE_6, 6.0f, 1.25f, 1.0f, "6"},
+    {SDL_SCANCODE_7, 7.0f, 1.25f, 1.0f, "7"},
+    {SDL_SCANCODE_8, 8.0f, 1.25f, 1.0f, "8"},
+    {SDL_SCANCODE_9, 9.0f, 1.25f, 1.0f, "9"},
+    {SDL_SCANCODE_0, 10.0f, 1.25f, 1.0f, "0"},
+    {SDL_SCANCODE_MINUS, 11.0f, 1.25f, 1.0f, "-"},
+    {SDL_SCANCODE_EQUALS, 12.0f, 1.25f, 1.0f, "="},
+    {SDL_SCANCODE_BACKSPACE, 13.0f, 1.25f, 2.0f, "Bksp"},
+    {SDL_SCANCODE_INSERT, 15.25f, 1.25f, 1.0f, "Ins"},
+    {SDL_SCANCODE_HOME, 16.25f, 1.25f, 1.0f, "Home"},
+    {SDL_SCANCODE_PAGEUP, 17.25f, 1.25f, 1.0f, "PgUp"},
+    {SDL_SCANCODE_TAB, 0.0f, 2.25f, 1.5f, "Tab"},
+    {SDL_SCANCODE_Q, 1.5f, 2.25f, 1.0f, "Q"},
+    {SDL_SCANCODE_W, 2.5f, 2.25f, 1.0f, "W"},
+    {SDL_SCANCODE_E, 3.5f, 2.25f, 1.0f, "E"},
+    {SDL_SCANCODE_R, 4.5f, 2.25f, 1.0f, "R"},
+    {SDL_SCANCODE_T, 5.5f, 2.25f, 1.0f, "T"},
+    {SDL_SCANCODE_Y, 6.5f, 2.25f, 1.0f, "Y"},
+    {SDL_SCANCODE_U, 7.5f, 2.25f, 1.0f, "U"},
+    {SDL_SCANCODE_I, 8.5f, 2.25f, 1.0f, "I"},
+    {SDL_SCANCODE_O, 9.5f, 2.25f, 1.0f, "O"},
+    {SDL_SCANCODE_P, 10.5f, 2.25f, 1.0f, "P"},
+    {SDL_SCANCODE_LEFTBRACKET, 11.5f, 2.25f, 1.0f, "["},
+    {SDL_SCANCODE_RIGHTBRACKET, 12.5f, 2.25f, 1.0f, "]"},
+    {SDL_SCANCODE_BACKSLASH, 13.5f, 2.25f, 1.5f, "\\"},
+    {SDL_SCANCODE_DELETE, 15.25f, 2.25f, 1.0f, "Del"},
+    {SDL_SCANCODE_END, 16.25f, 2.25f, 1.0f, "End"},
+    {SDL_SCANCODE_PAGEDOWN, 17.25f, 2.25f, 1.0f, "PgDn"},
+    {SDL_SCANCODE_CAPSLOCK, 0.0f, 3.25f, 1.75f, "Caps"},
+    {SDL_SCANCODE_A, 1.75f, 3.25f, 1.0f, "A"},
+    {SDL_SCANCODE_S, 2.75f, 3.25f, 1.0f, "S"},
+    {SDL_SCANCODE_D, 3.75f, 3.25f, 1.0f, "D"},
+    {SDL_SCANCODE_F, 4.75f, 3.25f, 1.0f, "F"},
+    {SDL_SCANCODE_G, 5.75f, 3.25f, 1.0f, "G"},
+    {SDL_SCANCODE_H, 6.75f, 3.25f, 1.0f, "H"},
+    {SDL_SCANCODE_J, 7.75f, 3.25f, 1.0f, "J"},
+    {SDL_SCANCODE_K, 8.75f, 3.25f, 1.0f, "K"},
+    {SDL_SCANCODE_L, 9.75f, 3.25f, 1.0f, "L"},
+    {SDL_SCANCODE_SEMICOLON, 10.75f, 3.25f, 1.0f, ";"},
+    {SDL_SCANCODE_APOSTROPHE, 11.75f, 3.25f, 1.0f, "'"},
+    {SDL_SCANCODE_RETURN, 12.75f, 3.25f, 2.25f, "Enter"},
+    {SDL_SCANCODE_LSHIFT, 0.0f, 4.25f, 2.25f, "Shift"},
+    {SDL_SCANCODE_Z, 2.25f, 4.25f, 1.0f, "Z"},
+    {SDL_SCANCODE_X, 3.25f, 4.25f, 1.0f, "X"},
+    {SDL_SCANCODE_C, 4.25f, 4.25f, 1.0f, "C"},
+    {SDL_SCANCODE_V, 5.25f, 4.25f, 1.0f, "V"},
+    {SDL_SCANCODE_B, 6.25f, 4.25f, 1.0f, "B"},
+    {SDL_SCANCODE_N, 7.25f, 4.25f, 1.0f, "N"},
+    {SDL_SCANCODE_M, 8.25f, 4.25f, 1.0f, "M"},
+    {SDL_SCANCODE_COMMA, 9.25f, 4.25f, 1.0f, ","},
+    {SDL_SCANCODE_PERIOD, 10.25f, 4.25f, 1.0f, "."},
+    {SDL_SCANCODE_SLASH, 11.25f, 4.25f, 1.0f, "/"},
+    {SDL_SCANCODE_RSHIFT, 12.25f, 4.25f, 2.75f, "Shift"},
+    {SDL_SCANCODE_UP, 16.25f, 4.25f, 1.0f, "^1"},
+    {SDL_SCANCODE_LCTRL, 0.0f, 5.25f, 1.25f, "Ctrl"},
+    {SDL_SCANCODE_LGUI, 1.25f, 5.25f, 1.25f, "Win"},
+    {SDL_SCANCODE_LALT, 2.5f, 5.25f, 1.25f, "Alt"},
+    {SDL_SCANCODE_SPACE, 3.75f, 5.25f, 6.25f, ""},
+    {SDL_SCANCODE_RALT, 10.0f, 5.25f, 1.25f, "Alt"},
+    {SDL_SCANCODE_RGUI, 11.25f, 5.25f, 1.25f, "Win"},
+    {SDL_SCANCODE_APPLICATION, 12.5f, 5.25f, 1.25f, "Menu"},
+    {SDL_SCANCODE_RCTRL, 13.75f, 5.25f, 1.25f, "Ctrl"},
+    {SDL_SCANCODE_LEFT, 15.25f, 5.25f, 1.0f, "^3"},
+    {SDL_SCANCODE_DOWN, 16.25f, 5.25f, 1.0f, "^2"},
+    {SDL_SCANCODE_RIGHT, 17.25f, 5.25f, 1.0f, "^0"},
+};
+
+static void draw_keyboard(float x, float y, float w, int op)
+{
+    float u = w / 18.25f, g = SDL_max(1.5f, u * 0.08f);
+    SDL_Scancode sel = is_bind(op) ? *key_slot(op) : SDL_SCANCODE_UNKNOWN;
+    int blink = SDL_GetTicks() / 450 % 2;
+    for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
+        const KeyCap *kc = &KEYS[i];
+        float kx = x + kc->x * u, ky = y + kc->y * u, kw = kc->w * u - g, kh = u - g;
+        const char *name = NULL;
+        int use = key_use(kc->sc, &name);
+        uint32_t ink = use ? C_GROUND : C_DIM;
+        if (use) fill(kx, ky, kw, kh, use_color(use), use == 3 ? 90 : 255);
+        else { fill(kx, ky, kw, kh, C_INSET, 255); outline(kx, ky, kw, kh, 1, C_LINE); }
+        if (use == 3) ink = C_TEXT;
+        if (kc->sc == sel) outline(kx - 2, ky - 2, kw + 4, kh + 4, 2, blink ? C_TEXT : use_color(use ? use : 1));
+        if (kc->cap[0] == '^') arrow(kx + kw / 2, ky + kh / 2, u * 0.34f, kc->cap[1] - '0', ink);
+        else if (kc->cap[0]) {
+            float s = u * (strlen(kc->cap) > 2 ? 0.30f : 0.40f);
+            text_c(UI_SEMIBOLD, fit(UI_SEMIBOLD, s, 0, kc->cap, kw - 4), 0, kx + kw / 2, ky + kh / 2, ink, kc->cap);
+        }
+    }
+}
+
+/* The gamepad, in a 200 x 130 box: (input, x, y) of each part, the callouts' side by x. */
+typedef struct { int in; float x, y; } PadPart;
+static const PadPart PAD_PARTS[] = {
+    {PAD_LT, 38, 6}, {PAD_RT, 162, 6}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 40, 20},
+    {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 160, 20}, {SDL_GAMEPAD_BUTTON_LEFT_STICK, 52, 58},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, 76, 82}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 66, 92},
+    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 86, 92}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 76, 102},
+    {SDL_GAMEPAD_BUTTON_BACK, 86, 54}, {SDL_GAMEPAD_BUTTON_GUIDE, 100, 40}, {SDL_GAMEPAD_BUTTON_MISC1, 100, 62},
+    {SDL_GAMEPAD_BUTTON_START, 114, 54}, {SDL_GAMEPAD_BUTTON_NORTH, 148, 46}, {SDL_GAMEPAD_BUTTON_WEST, 136, 58},
+    {SDL_GAMEPAD_BUTTON_EAST, 160, 58}, {SDL_GAMEPAD_BUTTON_SOUTH, 148, 70},
+    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 124, 92},
+};
+#define N_PAD_PARTS ((int)(sizeof PAD_PARTS / sizeof PAD_PARTS[0]))
+
+/* A face button's mark: the letter, or PlayStation's shapes. */
+static void face_mark(int in, float cx, float cy, float r, uint32_t c, uint32_t bg)
+{
+    SDL_Gamepad *gp = fe_gamepad(bind_player);
+    SDL_GamepadType t = gp ? SDL_GetGamepadType(gp) : SDL_GAMEPAD_TYPE_XBOXONE;
+    float s = r * 0.5f, th = SDL_max(1.2f, r * 0.16f);
+    switch (SDL_GetGamepadButtonLabelForType(t, (SDL_GamepadButton)in)) {
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS:
+        line(cx - s, cy - s, cx + s, cy + s, th, c, 255);
+        line(cx - s, cy + s, cx + s, cy - s, th, c, 255);
+        break;
+    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: disc(cx, cy, s * 1.1f, c, 255); disc(cx, cy, s * 1.1f - th, bg, 255); break;
+    case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: outline(cx - s, cy - s, 2 * s, 2 * s, th, c); break;
+    case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE:
+        line(cx, cy - s, cx + s, cy + s * 0.8f, th, c, 255);
+        line(cx + s, cy + s * 0.8f, cx - s, cy + s * 0.8f, th, c, 255);
+        line(cx - s, cy + s * 0.8f, cx, cy - s, th, c, 255);
+        break;
+    default: text_c(UI_BOLD, r * 1.1f, 0, cx, cy, c, pad_label(in)); break;
+    }
+}
+
+static void draw_gamepad(float x, float y, float w, float h, int op)
+{
+    float col = SDL_min(130, w * 0.25f), bw = w - 2 * col, s = SDL_min(bw / 190, h / 150);
+    float bx = x + col + (bw - 200 * s) / 2, by = y + (h - 130 * s) / 2;
+    int sel = is_bind(op) ? *pad_slot(op) : PAD_NONE, blink = SDL_GetTicks() / 450 % 2;
+#define PX(v) (bx + (v) * s)
+#define PY(v) (by + (v) * s)
+    /* the body: two grips and the middle */
+    const uint32_t edge = 0x4A545Bu, body = 0x272E33u;
+    disc(PX(52), PY(84), 40 * s, edge, 255);
+    disc(PX(148), PY(84), 40 * s, edge, 255);
+    disc(PX(52), PY(52), 24 * s, edge, 255);
+    disc(PX(148), PY(52), 24 * s, edge, 255);
+    fill(PX(46), PY(28), 108 * s, 68 * s, edge, 255);
+    disc(PX(52), PY(84), 38 * s, body, 255);
+    disc(PX(148), PY(84), 38 * s, body, 255);
+    disc(PX(52), PY(52), 22 * s, body, 255);
+    disc(PX(148), PY(52), 22 * s, body, 255);
+    fill(PX(47), PY(30), 106 * s, 64 * s, body, 255);
+    /* the callouts first (their lines go under the parts) */
+    float ly[2] = {by - 10, by - 10};
+    int n_side[2] = {0, 0};
+    for (int i = 0; i < N_PAD_PARTS; i++) {
+        const char *name = NULL;
+        if (pad_use(PAD_PARTS[i].in, &name)) n_side[PAD_PARTS[i].x >= 100]++;
+    }
+    float span = SDL_max(130 * s + 20, 26.0f * SDL_max(n_side[0], n_side[1]));
+    float step[2] = {span / SDL_max(1, n_side[0]), span / SDL_max(1, n_side[1])};
+    ly[0] = ly[1] = y + (h - span) / 2;
+    for (int i = 0; i < N_PAD_PARTS; i++) {
+        const PadPart *pp = &PAD_PARTS[i];
+        const char *name = NULL;
+        int use = pad_use(pp->in, &name), side = pp->x >= 100;
+        if (!use) continue;
+        float ty = ly[side] + step[side] / 2, px = PX(pp->x), py = PY(pp->y);
+        ly[side] += step[side];
+        float tx = side ? x + w - col + 8 : x + col - 8;
+        uint32_t c = pp->in == sel && blink ? C_TEXT : use_color(use);
+        line(px, py, side ? tx - 4 : tx + 4, ty, 1.2f, c, 200);
+        float size = fit(UI_SEMIBOLD, 13, 0, name, col - 14);
+        if (side) text(UI_SEMIBOLD, size, 0, tx, ty, c, name);
+        else text_r(UI_SEMIBOLD, size, 0, tx, ty, c, name);
+    }
+    /* the parts: bound ones in their color, the selected row's one blinks */
+    for (int i = 0; i < N_PAD_PARTS; i++) {
+        const PadPart *pp = &PAD_PARTS[i];
+        const char *name = NULL;
+        int use = pad_use(pp->in, &name), in = pp->in;
+        uint32_t c = use ? use_color(use) : C_DIM, ink = use ? C_GROUND : C_DIM;
+        if (in == sel && blink) c = C_TEXT, ink = C_GROUND;
+        float px = PX(pp->x), py = PY(pp->y);
+        if (in == PAD_LT || in == PAD_RT) {
+            fill(px - 14 * s, py - 5 * s, 28 * s, 10 * s, c, use || in == sel ? 255 : 120);
+            text_c(UI_BOLD, 7 * s, 0, px, py, use || in == sel ? C_GROUND : C_INSET, pad_label(in));
+        } else if (in == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || in == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+            fill(px - 16 * s, py - 4 * s, 32 * s, 8 * s, c, use || in == sel ? 255 : 120);
+            text_c(UI_BOLD, 6 * s, 0, px, py, use || in == sel ? C_GROUND : C_INSET, pad_label(in));
+        } else if (in == SDL_GAMEPAD_BUTTON_LEFT_STICK || in == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
+            disc(px, py, 12 * s, use || in == sel ? c : edge, 255);
+            disc(px, py, 8 * s, body, 255);
+        } else if (in >= SDL_GAMEPAD_BUTTON_DPAD_UP && in <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+            float dx = px - PX(76), dy = py - PY(92);           /* the arm's direction from the centre */
+            fill(px - 5 * s, py - 5 * s, 10 * s, 10 * s, use || in == sel ? c : edge, 255);
+            int dir = dy < 0 ? 1 : dy > 0 ? 2 : dx > 0 ? 0 : 3;
+            arrow(px, py, 6 * s, dir, use || in == sel ? C_GROUND : C_DIM);
+        } else if (in == SDL_GAMEPAD_BUTTON_NORTH || in == SDL_GAMEPAD_BUTTON_WEST ||
+                   in == SDL_GAMEPAD_BUTTON_EAST || in == SDL_GAMEPAD_BUTTON_SOUTH) {
+            disc(px, py, 7 * s, use || in == sel ? c : edge, 255);
+            face_mark(in, px, py, 7 * s, use || in == sel ? ink : C_DIM, use || in == sel ? c : edge);
+        } else {                                                /* Back, Start, Guide, Share */
+            float r = in == SDL_GAMEPAD_BUTTON_GUIDE ? 6 * s : 4 * s;
+            disc(px, py, r, use || in == sel ? c : edge, 255);
+        }
+    }
+#undef PX
+#undef PY
+}
+
+/* The right side of the controls tabs: the device with the bindings. */
+static void controls_art(float x, float y, float w, float h, int op)
+{
+    fill(x, y, w, h, C_PANEL, 235);
+    outline(x, y, w, h, 1, C_LINE);
+    char pl[48], t[96];
+    snprintf(pl, sizeof pl, T("Player %d"), bind_player + 1);
+    snprintf(t, sizeof t, "%s  ·  %s", T(on_gamepad_tab() ? "GAMEPAD" : "KEYBOARD"), pl);
+    text(UI_STENCIL, 18, 1, x + 18, y + 26, C_ACCENT, up(t));
+    fill(x, y + 50, w, 1, C_LINE, 255);
+    float pad = 18, foot = is_bind(op) ? 92 : 40, ay = y + 64, ah = h - 64 - foot - 8;
+    if (on_gamepad_tab() && !fe_gamepad(bind_player))      /* the picture is the usual layout */
+        text_c(UI_SEMIBOLD, 12, 1, x + w / 2, ay + 4, C_MUTED, up(T("No gamepad connected")));
+    if (on_gamepad_tab()) draw_gamepad(x + pad, ay, w - 2 * pad, ah, op);
+    else draw_keyboard(x + pad, ay + (ah - (w - 2 * pad) / 18.25f * 6.25f) / 2, w - 2 * pad, op);
+    art_footer(x + pad, y + h - foot + 12, w - 2 * pad, op);
+}
+
 /* ------------------------------------------------------------------ drawing: layouts */
 static int sel_op(const int *ops, int n) { return n ? ops[m.sel[m.level] < n ? m.sel[m.level] : 0] : -1; }
 
@@ -1321,7 +1657,9 @@ static void draw_list(const Page *p)
         add_hit(x + 10, y, kw + 8, h, HIT_NAV, 10, 0);
         top = 186;
     }
-    float list_w = SDL_max(480, (VW - 128) * 0.56f), avail_h = VH - 56 - 24 - top;
+    int binds = p == &P_KEYBOARD || p == &P_GAMEPAD;
+    float list_w = binds ? SDL_max(400, (VW - 128) * 0.44f) : SDL_max(480, (VW - 128) * 0.56f);
+    float avail_h = VH - 56 - 24 - top;
     float row_h = SDL_min(48, avail_h / (n ? n : 1));
     int first = 0, shown = n, sel = m.sel[m.level];
     if (row_h < 34) {                       /* a long list: rows of 36, scrolled to keep the selection in view */
@@ -1370,8 +1708,9 @@ static void draw_list(const Page *p)
             row_value(64 + list_w - 18, y + row_h / 2, 0, op, C_TEXT, size - 1);
         }
     }
-    float ax = 64 + list_w + 48, aw = VW - 64 - ax;
-    if (n && aw >= 220 && help(sel_op(ops, n))[0]) help_panel(ax, top, aw, sel_op(ops, n));
+    float ax = 64 + list_w + (binds ? 36 : 48), aw = VW - 64 - ax;
+    if (binds && aw >= 300) controls_art(ax, top, aw, SDL_min(avail_h, 440), sel_op(ops, n));
+    else if (n && aw >= 220 && help(sel_op(ops, n))[0]) help_panel(ax, top, aw, sel_op(ops, n));
 }
 
 static void draw_modes(const Page *p)

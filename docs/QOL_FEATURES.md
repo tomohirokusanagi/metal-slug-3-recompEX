@@ -26,7 +26,7 @@ user) and reorganized:
 | Start | Continue · Play · Game modes · Load game · Settings · Extras · Quit |
 | Pause | Continue · Saves (save and load) · Settings · Extras · Back to start screen · Quit |
 | Game modes | Cards: Arcade (up / down: continues), Mission, Boss Rush (locked until the game is completed in Arcade or Mission mode) |
-| Settings | Tabs (LB / RB, Q / E): Video · Audio · Game · Controls · System (language, start screen, fast boot, pause when inactive) |
+| Settings | Tabs (LB / RB, Q / E): Video · Audio · Game · Keyboard · Gamepad · System (language, start screen, fast boot, pause when inactive) |
 | Extras | Music and sounds · Cheats · Debug (with the F3 panel) · Service menu · Reset |
 
 - **Look:** gunmetal ground, amber accent, warning stripes, a key-hint bar that follows the last
@@ -53,6 +53,38 @@ Other changes:
   Mission 3 at 58916, when the game moves on). Window checks (`PD_WINDOW_TEST`): `arcade`,
   `missions`, `results`, `video`, `resume`, `missionN` and `arcaderun` (Arcade mode with no
   continues and no inputs, up to its results page: game over after 15 minutes, score 0).
+
+## Controls (Settings > Keyboard / Gamepad)
+
+Asked for by the user: controls "like modern games", every one changeable at any time without
+going through the whole list, with a picture of the device.
+
+- **Shortcuts are settings** (`config.h` `HK_*`, `[shortcuts]` / `[shortcuts_gamepad]` in the
+  ini): menu, pause, quick save / load, previous / next slot (new: F7 / F8), fast forward,
+  screenshot, fullscreen, debug panel, service button, developer menu. Defaults: the keys the port
+  always had; on the gamepad Guide (menu), the right trigger (fast forward) and Share
+  (screenshot), the rest unbound (the user's choice: quick save / load too). Back + Start always
+  opens the menu and Alt+Enter is always fullscreen. The triggers count as buttons (`PAD_LT`,
+  `PAD_RT`) for the game's actions and the shortcuts.
+- **Two tabs**, each a list: the player (1 / 2), "Game controls" (the eleven actions) and
+  "Shortcuts" (shared by both players), and "Restore defaults" (that tab, both players). A long
+  list scrolls. Enter (A, or a click) waits for the new key or button for that row only; Del / Y
+  clears it; Esc cancels (on the menu's own row it is the key), and a gamepad wait ends after 6 s.
+  A key already used (by any action of either player, one keyboard, or a shortcut) or a button
+  used by the same player or a shortcut swaps with the row's old one, with a notice; the menu's
+  key is never left unbound.
+- **Names:** keys by SDL's names; gamepad buttons as the connected gamepad prints them (Xbox:
+  A / B / X / Y, LB, LT...; PlayStation: Cross / Circle / Square / Triangle, L1, L2...; Nintendo:
+  L, ZL, + / -...).
+- **The picture** on the right, drawn with shapes (no images): a full keyboard (without the
+  number pad) or a gamepad; keys and buttons bound for the tab's player in amber, shortcuts in
+  cyan, the other player's keys in faint amber; on the gamepad each bound button has a callout
+  with its action. The selected row's key or button blinks, and its name and binding are shown
+  under the picture with a legend of the colors.
+- **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `kbcapture`
+  (a row waiting for its key), `kbscroll` (the list scrolled to the shortcuts), `kbswap` ("Down"
+  gets Z, the fire key: they swap, as the ini then says), `hotkeys` (next slot and quick save
+  through their shortcuts).
 
 ## Planned (asked about, not started)
 

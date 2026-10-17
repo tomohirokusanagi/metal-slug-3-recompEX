@@ -102,6 +102,7 @@ The game files are recognized by their hashes, not by their names.
 |---|---|
 | Esc (gamepad: Guide, or Back + Start) | Menu |
 | F5 / F9 | Save / load state |
+| F7 / F8 | Previous / next save slot |
 | P | Pause |
 | Tab (gamepad: right trigger) | Fast forward (held) |
 | F11 or Alt+Enter | Fullscreen |
@@ -109,6 +110,11 @@ The game files are recognized by their hashes, not by their names.
 | F2 | Board test button (service menu: difficulty, lives...) |
 | F3 | Debug panel |
 | F4 | Developers' menu (with developer mode on, during a mission) |
+
+Every control and shortcut can be changed in **Settings > Keyboard** and **Settings > Gamepad**:
+a list with each action's key or button and a picture of the keyboard or gamepad showing what
+each one does. Select a row and press the new key or button; one already in use swaps places.
+The triggers count as buttons. Back + Start always opens the menu.
 
 Settings, saves, records and screenshots are kept in `%APPDATA%\ProjectoDecompile\mslug3\`. If
 you create a folder named `save` next to the executable, they are kept there instead, so the port
