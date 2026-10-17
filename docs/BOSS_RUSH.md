@@ -201,7 +201,7 @@ Asked for by the user: the bar only for bosses, with the boss's name. The names 
 (Metal Slug wiki). Mission 2's first boss are the Monoeyes (the tall one-eyed aliens), the second
 the Monoeye UFO (the dome).
 
-The Final Mission's other bosses, found with `analysisoss_rush\stage4\survey.sh` (a section
+The Final Mission's other bosses, found with `analysis\boss_rush\stage4\survey.sh` (a section
 started like Boss Rush, invincible, a bot, RAM every few frames, the objects with a life of 1000 or
 more):
 
