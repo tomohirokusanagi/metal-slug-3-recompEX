@@ -1237,8 +1237,8 @@ int window_run(const Options *o)
         if (!strcmp(extra, "kbswap")) test_tab = 3, test_capture = 2;
         /* padstick: on the gamepad tab, "Up" gets the left stick pushed up (a lever: the first
            gamepad connected must be there) */
-        if (!strcmp(extra, "padstick")) test_tab = 4, test_rows = 3, test_capture = 3;
-        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = test_tab == 4 ? 4 : 3; }
+        if (!strcmp(extra, "padstick")) test_tab = 4, test_rows = 4, test_capture = 3;
+        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = test_tab == 4 ? 5 : 3; }
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }

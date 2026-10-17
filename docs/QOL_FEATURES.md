@@ -90,7 +90,12 @@ going through the whole list, with a picture of the device.
     with left / right; taking the other player's swaps them. Remembered by the gamepad's SDL GUID
     (`device=` in `[gamepad1]` / `[gamepad2]`): when it connects it takes that player's slot back.
     Before, the first gamepad connected was always player 1;
-  - "Restore defaults" moved up (third row) and asks for a second press within 3 s.
+  - "Gamepad type" (third row, per player, `style=` in the ini): Automatic (as SDL detects it),
+    Xbox / XInput, PlayStation, Nintendo or Arcade stick: the buttons' names and the picture. The
+    arcade stick picture is a lever (the D-pad or the left stick, as the stick's switch makes it)
+    and eight buttons in two rows as XInput sticks map them (Mayflash F300: X Y RB LB over
+    A B RT LT), the small buttons on top.
+  - "Restore defaults" moved up (fourth row) and asks for a second press within 3 s.
   - On the gamepad picture the callouts go top to bottom by their part's height (fewer crossing
     lines); bound stick directions show as arrows around the sticks.
 - **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `padstick` (the

@@ -26,6 +26,9 @@ enum {
     HK_COUNT
 };
 
+/* What a player's gamepad looks like (the buttons' names and the menu's picture). */
+enum { PAD_STYLE_AUTO, PAD_STYLE_XBOX, PAD_STYLE_PLAYSTATION, PAD_STYLE_NINTENDO, PAD_STYLE_ARCADE, PAD_STYLE_COUNT };
+
 enum { ASPECT_4_3, ASPECT_SQUARE, ASPECT_COUNT };
 enum { FILTER_SHARP, FILTER_SMOOTH, FILTER_PIXEL, FILTER_COUNT };
 /* Autofire: off, on its own button (ACT_AUTO) or on the fire button itself (A). */
@@ -68,6 +71,7 @@ typedef struct {
     SDL_Scancode hk_key[HK_COUNT];
     int hk_pad[HK_COUNT];                /* PAD_* */
     char pad_guid[2][40];                /* the gamepad each player uses (SDL GUID); "" = in connection order */
+    int pad_style[2];                    /* PAD_STYLE_* */
 } Config;
 
 extern const char *const ACTION_KEY[ACT_COUNT];   /* file keys: "up", "a"... */

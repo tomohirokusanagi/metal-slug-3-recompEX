@@ -74,6 +74,7 @@ static const char *const AUTO_NAME[AUTO_COUNT] = {"off", "button", "fire"};
 static const char *const AUTO_NAME_OLD[AUTO_COUNT] = {"no", "boton", "disparo"};
 static const char *const SPEED_NAME[AUTO_SPEEDS] = {"10", "7.5", "5"};
 static const char *const CRT_NAME[CRT_COUNT] = {"off", "arcade", "tv", "soft"};
+static const char *const STYLE_NAME[PAD_STYLE_COUNT] = {"auto", "xbox", "playstation", "nintendo", "arcade"};
 static const char *const LANGUAGE_NAME[LANG_COUNT] = {"en", "es"};
 const int AUTO_PERIOD[AUTO_SPEEDS] = {6, 8, 12};
 
@@ -229,6 +230,7 @@ int config_load(Config *c, const char *path)
             int a = lookup(ACTION_KEY, ACTION_KEY_OLD, ACT_COUNT, k, -1);
             if (a >= 0) c->button[j][a] = pad_input_from_name(v);
             else if (!strcmp(k, "device")) snprintf(c->pad_guid[j], sizeof c->pad_guid[j], "%s", v);
+            else if (!strcmp(k, "style")) c->pad_style[j] = lookup(STYLE_NAME, NULL, PAD_STYLE_COUNT, v, c->pad_style[j]);
         } else if (!strcmp(section, "shortcuts")) {
             int h = lookup(HOTKEY_KEY, NULL, HK_COUNT, k, -1);
             if (h >= 0) c->hk_key[h] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
@@ -286,8 +288,9 @@ int config_save(const Config *c, const char *path)
         for (int a = 0; a < ACT_COUNT; a++)
             fprintf(f, "%s=%s\n", ACTION_KEY[a],
                     c->key[j][a] != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(c->key[j][a]) : "");
-        fprintf(f, "\n[gamepad%d]\n; device: the gamepad this player uses (empty: in connection order)\ndevice=%s\n",
-                j + 1, c->pad_guid[j]);
+        fprintf(f, "\n[gamepad%d]\n; device: the gamepad this player uses (empty: in connection order)\ndevice=%s\n"
+                   "; style: auto, xbox, playstation, nintendo or arcade (button names and the menu's picture)\nstyle=%s\n",
+                j + 1, c->pad_guid[j], STYLE_NAME[c->pad_style[j]]);
         for (int a = 0; a < ACT_COUNT; a++) {
             const char *n = pad_input_name(c->button[j][a]);
             fprintf(f, "%s=%s\n", ACTION_KEY[a], n ? n : "");
