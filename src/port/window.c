@@ -56,6 +56,7 @@
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
+#include "crt.h"
 #include "runahead.h"
 #include "version.h"
 
@@ -621,7 +622,8 @@ static SDL_FRect draw_game(int w, int h)
 {
     SDL_UpdateTexture(tex, NULL, ng.screen, NG_WIDTH * 4);
     SDL_FRect d = target_rect(w, h);
-    if (cfg.filter == FILTER_SHARP) {
+    SDL_Texture *base = tex;
+    if (cfg.filter == FILTER_SHARP || cfg.crt) {             /* the CRT effect starts from the sharp image */
         int s = (int)SDL_ceil(SDL_max(d.w / NG_WIDTH, d.h / NG_HEIGHT));
         s = s < 1 ? 1 : s > 24 ? 24 : s;               /* up to 8K (4320 lines: 19.3) */
         if (s != big_scale) {
@@ -636,11 +638,13 @@ static SDL_FRect draw_game(int w, int h)
         SDL_RenderTexture(render, tex, NULL, NULL);
         SDL_SetRenderTarget(render, NULL);
         SDL_RenderTexture(render, tex_big, NULL, &d);
+        base = tex_big;
     } else {
         SDL_SetTextureScaleMode(tex, cfg.filter == FILTER_SMOOTH ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(render, tex, NULL, &d);
     }
-    if (cfg.scanlines && d.h >= NG_HEIGHT * 2) {
+    if (cfg.crt) crt_draw(render, base, d, cfg.crt);
+    else if (cfg.scanlines && d.h >= NG_HEIGHT * 2) {
         static SDL_FRect lines[NG_HEIGHT];
         float pitch = d.h / NG_HEIGHT;
         for (int y = 0; y < NG_HEIGHT; y++)
@@ -1483,6 +1487,7 @@ int window_run(const Options *o)
     for (int j = 0; j < 2; j++) if (pads[j]) SDL_CloseGamepad(pads[j]);
     font_destroy();
     logo_destroy();
+    crt_destroy();
     if (tex_big) SDL_DestroyTexture(tex_big);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(render);

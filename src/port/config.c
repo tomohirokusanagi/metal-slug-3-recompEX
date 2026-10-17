@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crt.h"
 #include "lang.h"
 #include "neogeo.h"
 
@@ -64,6 +65,7 @@ static const char *const FILTER_NAME_OLD[FILTER_COUNT] = {"nitido", "suave", "pi
 static const char *const AUTO_NAME[AUTO_COUNT] = {"off", "button", "fire"};
 static const char *const AUTO_NAME_OLD[AUTO_COUNT] = {"no", "boton", "disparo"};
 static const char *const SPEED_NAME[AUTO_SPEEDS] = {"10", "7.5", "5"};
+static const char *const CRT_NAME[CRT_COUNT] = {"off", "arcade", "tv", "soft"};
 static const char *const LANGUAGE_NAME[LANG_COUNT] = {"en", "es"};
 const int AUTO_PERIOD[AUTO_SPEEDS] = {6, 8, 12};
 
@@ -188,6 +190,7 @@ int config_load(Config *c, const char *path)
             else if (!strcmp(k, "scanlines")) c->scanlines = integer(v, 0, 1, c->scanlines);
             else if (!strcmp(k, "vsync")) c->vsync = integer(v, 0, 1, c->vsync);
             else if (!strcmp(k, "integer_scale")) c->integer_scale = integer(v, 0, 1, c->integer_scale);
+            else if (!strcmp(k, "crt")) c->crt = lookup(CRT_NAME, NULL, CRT_COUNT, v, c->crt);
         } else if (!strcmp(section, "audio")) {
             if (is_key(k, "volume", "volumen")) c->volume = integer(v, 0, 100, c->volume);
         } else if (!strcmp(section, "game") || !strcmp(section, "juego")) {
@@ -243,7 +246,9 @@ int config_save(const Config *c, const char *path)
     fprintf(f, "; vsync: 1 = synced to the monitor (no tearing), 0 = exact board timing\n"
                "vsync=%d\n", c->vsync);
     fprintf(f, "; integer_scale: 1 = the image at a whole multiple of 224 lines (sharpest on 4K/8K)\n"
-               "integer_scale=%d\n\n", c->integer_scale);
+               "integer_scale=%d\n", c->integer_scale);
+    fprintf(f, "; crt: CRT effect, off, arcade (aperture grille), tv (slot mask) or soft (lines only)\n"
+               "crt=%s\n\n", CRT_NAME[c->crt]);
     fprintf(f, "[audio]\nvolume=%d\n\n", c->volume);
     fprintf(f, "[game]\n; turbo: 0 = like the original (with slowdown), 1 = 68000 at 2x, 2 = at 4x\n");
     fprintf(f, "turbo=%d\nslot=%d\nroms=%s\n", c->turbo, c->slot, c->roms);

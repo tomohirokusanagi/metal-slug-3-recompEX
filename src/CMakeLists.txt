@@ -99,7 +99,7 @@ if(WIN32)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/ui_font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
-    port/progress.c port/records.c port/bossbar.c port/bossrush.c port/runahead.c
+    port/progress.c port/records.c port/bossbar.c port/bossrush.c port/runahead.c port/crt.c
     ${PROJECT_SOURCE_DIR}/external/fonts/black_ops_one.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_regular.c
     ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_semibold.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_bold.c)
 
