@@ -101,6 +101,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 3. Analysis and recompilation | **Closed** (2026-10-14). See `docs/PHASE3_RECOMP.md`. `ctest`: 30/30 (interpreter-only 26/26). |
 | 4. Profile and frontend | **Closed** (2026-10-15). See `docs/PHASE4_PROFILE.md`. `ctest`: 59/59 (interpreter-only 55/55). |
 | 5. Universal loader (GOG / Steam / MAME set) | **Closed** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
+| 6. Publishing on GitHub (`AlmazProud/metal-slug-3-recomp`) | **In progress.** Stage 1 (README, version 1.0.0) closed; next: 2 audits, 3 packaging and CI, 4 publishing (each step with the user's explicit OK). The Rootmars divergence is released as a known difference (README). |
 
 ### Phase 3: result
 

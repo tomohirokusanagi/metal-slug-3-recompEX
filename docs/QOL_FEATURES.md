@@ -25,7 +25,7 @@ user) and reorganized:
 |---|---|
 | Start | Continue · Play · Game modes · Load game · Settings · Extras · Quit |
 | Pause | Continue · Saves (save and load) · Settings · Extras · Back to start screen · Quit |
-| Game modes | Cards: Arcade (up / down: continues), Mission, Boss Rush ("coming soon", planned) |
+| Game modes | Cards: Arcade (up / down: continues), Mission, Boss Rush (locked until the game is completed in Arcade or Mission mode) |
 | Settings | Tabs (LB / RB, Q / E): Video · Audio · Game · Controls · System (language, start screen, fast boot, pause when inactive) |
 | Extras | Music and sounds · Cheats · Debug (with the F3 panel) · Service menu · Reset |
 
