@@ -421,6 +421,7 @@ static struct {
     uint8_t coin_was, blocking;
     int rush, cleared;                        /* Boss Rush */
     int slowdown_off;                         /* Boss Rush with the slowdown off: no record */
+    int weapon_in;                            /* Boss Rush: frames in game until the weapon item (-1: given) */
 } arc;
 
 int fe_arcade_active(void) { return arc.active; }
@@ -461,6 +462,7 @@ void fe_rush_start(void)
 {
     fe_arcade_start(0);
     arc.rush = 1;
+    arc.weapon_in = game_profile.rush_weapon ? 120 : -1;
     cpu_turbo = cfg.turbo;                    /* Boss Rush keeps the Slowdown option */
     bossrush_start();
     fe_notify(T("Boss Rush: good luck!"));
@@ -522,6 +524,10 @@ static void arcade_frame(void)
     if (s1 == 1 || s2 == 1) arc.started = 1;
     if (arc.started && playing && !arc.over) arc.frames++;
     if (arc.rush && cpu_turbo) arc.slowdown_off = 1;
+    /* Boss Rush: 2 s after the player is in the first boss section, the weapon's item (the Heavy
+       Machine Gun) appears in front of them, as the stages' items: picking it up is their choice */
+    if (arc.rush && arc.weapon_in >= 0 && bossrush_running() && cheats_in_game(0) && --arc.weapon_in < 0)
+        cheats_give_weapon(0, game_profile.rush_weapon);
     if (arc.rush && !arc.over) {
         int r = bossrush_frame();
         if (r == BR_NEXT) fe_notify(T("Next boss: %d/%d"), bossrush_defeated() + 1, bossrush_total());

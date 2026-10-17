@@ -20,5 +20,6 @@ int bossrush_active(void);
    BR_CLEARED after the last one. */
 int bossrush_frame(void);
 int bossrush_defeated(void);             /* bosses defeated so far */
+int bossrush_running(void);              /* a boss section is loaded and running */
 
 #endif

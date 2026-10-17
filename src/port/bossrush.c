@@ -80,6 +80,8 @@ void bossrush_start(void)
     cheats_start_section_once = game_profile.rush[0].section;
 }
 
+int bossrush_running(void) { return active && phase == RUNNING; }
+
 void bossrush_stop(void)
 {
     active = 0;

@@ -151,6 +151,7 @@ const GameProfile game_profile = {
     .n_bosses = (int)(sizeof BOSSES / sizeof BOSSES[0]),
     .rush = RUSH,
     .n_rush = (int)(sizeof RUSH / sizeof RUSH[0]),
+    .rush_weapon = 5,                         /* Heavy Machine Gun */
     .stage_start_first = 0x0ED10Cu,
     .stage_start_last = 0x0ED130u,
 

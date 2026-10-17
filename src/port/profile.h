@@ -156,6 +156,7 @@ typedef struct {
        the start bytes (start_mission, start_mission + 1). n_rush = 0: no Boss Rush. */
     const ProfileRush *rush;
     int n_rush;
+    int rush_weapon;          /* weapon whose item appears in front of the player at the start (0: none) */
     uint32_t stage_start_first, stage_start_last;
 } GameProfile;
 
