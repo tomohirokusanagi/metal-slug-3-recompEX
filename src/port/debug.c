@@ -60,8 +60,7 @@ int debug_enabled(void) { return d.active; }
 
 int debug_key(const SDL_KeyboardEvent *e)
 {
-    if (e->scancode == SDL_SCANCODE_F3) { debug_enable(!d.active); return DEBUG_HANDLED; }
-    if (!d.active) return DEBUG_NONE;
+    if (!d.active) return DEBUG_NONE;              /* the panel's own shortcut is window.c's */
     if (e->scancode == SDL_SCANCODE_F6) return DEBUG_STEP;
     if (e->mod & SDL_KMOD_CTRL) {
         switch (e->scancode) {

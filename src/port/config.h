@@ -11,6 +11,16 @@ enum {
     ACT_COUNT
 };
 
+/* Gamepad inputs: an SDL_GamepadButton, or a trigger taken as a button; PAD_NONE = unbound. */
+enum { PAD_NONE = -1, PAD_LT = SDL_GAMEPAD_BUTTON_COUNT, PAD_RT, PAD_INPUTS };
+
+/* The port's shortcuts, common to both players: a key and a gamepad input each. */
+enum {
+    HK_MENU, HK_PAUSE, HK_SAVE, HK_LOAD, HK_SLOT_PREV, HK_SLOT_NEXT, HK_FAST, HK_SCREENSHOT,
+    HK_FULLSCREEN, HK_DEBUG, HK_SERVICE, HK_DEV_MENU,
+    HK_COUNT
+};
+
 enum { ASPECT_4_3, ASPECT_SQUARE, ASPECT_COUNT };
 enum { FILTER_SHARP, FILTER_SMOOTH, FILTER_PIXEL, FILTER_COUNT };
 /* Autofire: off, on its own button (ACT_AUTO) or on the fire button itself (A). */
@@ -46,11 +56,21 @@ typedef struct {
     int boss_bar;                        /* big enemies' health bar (bossbar.c) */
     /* controls: [player][action] */
     SDL_Scancode key[2][ACT_COUNT];
-    SDL_GamepadButton button[2][ACT_COUNT];
+    int button[2][ACT_COUNT];            /* PAD_* */
+    /* shortcuts */
+    SDL_Scancode hk_key[HK_COUNT];
+    int hk_pad[HK_COUNT];                /* PAD_* */
 } Config;
 
 extern const char *const ACTION_KEY[ACT_COUNT];   /* file keys: "up", "a"... */
 extern const char *const ACTION_LABEL[ACT_COUNT];    /* for the menu */
+extern const char *const HOTKEY_KEY[HK_COUNT];    /* file keys: "menu", "quick_save"... */
+extern const char *const HOTKEY_LABEL[HK_COUNT];     /* for the menu */
+
+/* A gamepad input's name in the file (SDL's: "a", "start", "lefttrigger"...), or NULL; and back
+   (PAD_NONE if unknown). */
+const char *pad_input_name(int in);
+int pad_input_from_name(const char *s);
 
 void config_defaults(Config *c);
 /* Reads the file over the current values (missing keys keep their value). */

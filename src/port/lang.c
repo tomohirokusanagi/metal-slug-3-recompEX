@@ -336,7 +336,7 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"Turn on developer mode first (Extras > Debug)", "Activa primero el modo desarrollador (Extras > Depuración)"},
     {"Unrecognized game version: cheats and debug are off",
      "Versión del juego no reconocida: sin trucos ni depuración"},
-    {"Esc: menu   F5/F9: save/load game", "Esc: menú   F5/F9: guardar/cargar partida"},
+    {"%s: menu   %s/%s: save/load game", "%s: menú   %s/%s: guardar/cargar partida"},
     /* "game not found" screen (window.c, SDL's built-in ASCII font: no accents) */
     {"Your copy of the game was not found.", "No se encontro tu copia del juego."},
     {"Drop its folder or zip on this window,", "Arrastra aqui su carpeta o su zip,"},

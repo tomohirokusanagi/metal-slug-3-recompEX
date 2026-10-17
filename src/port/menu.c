@@ -1303,7 +1303,7 @@ static void draw_remap(void)
     text_c(UI_REGULAR, 17, 0, VW / 2, y + 100, C_BODY, T("Press the key or button for:"));
     text_c(UI_BOLD, 34, 1, VW / 2, y + 148, C_TEXT, up(T(ACTION_LABEL[m.remap_action])));
     const char *c = SDL_GetScancodeName(cfg.key[m.remap_player][m.remap_action]);
-    const char *bt = SDL_GetGamepadStringForButton(cfg.button[m.remap_player][m.remap_action]);
+    const char *bt = pad_input_name(cfg.button[m.remap_player][m.remap_action]);
     snprintf(b, sizeof b, T("Current: %s / gamepad %s"), *c ? c : "-", bt ? bt : "-");
     text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 200, C_MUTED, b);
     text_c(UI_SEMIBOLD, 15, 0, VW / 2, y + 250, C_DIM, T("Del: keep current    Esc: finish"));

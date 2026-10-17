@@ -1,10 +1,12 @@
 /* Windowed mode (Phase 5): video, audio, 2-player controls, menu, save states.
  * Phase 6C: start screen and menus drawn with the game's font (menu.c, font.c).
  *
- * Fixed keys: Esc = pause menu, P = pause, F5 / F9 = save / load state in the active slot,
- * F11 or Alt+Enter = fullscreen, F12 = screenshot, F2 = test button (BIOS service menu:
- * difficulty, lives...), F3 = debug mode (debug.c). On the gamepad: Guide (or Back + Start)
- * opens the menu.
+ * Shortcuts (configurable, config.h HK_*; these are the defaults): Esc = pause menu, P = pause,
+ * F5 / F9 = save / load state in the active slot, F7 / F8 = previous / next slot, Tab = fast
+ * forward, F11 = fullscreen (Alt+Enter too, always), F12 = screenshot, F2 = test button (BIOS
+ * service menu: difficulty, lives...), F3 = debug panel (debug.c), F4 = developer menu. On the
+ * gamepad: Guide opens the menu (Back + Start always does), the right trigger fast-forwards and
+ * Share / Capture takes a screenshot; the triggers count as buttons.
  *
  * Autofire: while held, button A is pressed and released automatically with a period of
  * 6, 8 or 12 frames. Measured in game (pistol sound command F7): the game does not fire more
@@ -163,6 +165,23 @@ void fe_state_load(void)
 }
 
 /* ------------------------------------------------------------------ inputs */
+/* A gamepad input (PAD_*) held: a button, or a trigger pressed past half way. */
+static int pad_down(SDL_Gamepad *g, int in)
+{
+    if (!g || in == PAD_NONE) return 0;
+    if (in == PAD_LT) return SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000;
+    if (in == PAD_RT) return SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
+    return SDL_GetGamepadButton(g, (SDL_GamepadButton)in);
+}
+
+/* A shortcut held on the keyboard or on either gamepad. */
+static int hk_held(int h)
+{
+    const bool *k = SDL_GetKeyboardState(NULL);
+    if (cfg.hk_key[h] != SDL_SCANCODE_UNKNOWN && k[cfg.hk_key[h]]) return 1;
+    return pad_down(pads[0], cfg.hk_pad[h]) || pad_down(pads[1], cfg.hk_pad[h]);
+}
+
 static void arcade_coins(void);
 static void read_inputs(void)
 {
@@ -173,8 +192,7 @@ static void read_inputs(void)
         int pressed[ACT_COUNT] = {0};
         for (int a = 0; a < ACT_COUNT; a++) {
             if (cfg.key[j][a] != SDL_SCANCODE_UNKNOWN && k[cfg.key[j][a]]) pressed[a] = 1;
-            if (pads[j] && cfg.button[j][a] != SDL_GAMEPAD_BUTTON_INVALID &&
-                SDL_GetGamepadButton(pads[j], cfg.button[j][a])) pressed[a] = 1;
+            if (pad_down(pads[j], cfg.button[j][a])) pressed[a] = 1;
             if (latched[j][a]) pressed[a] = 1;
             latched[j][a] = 0;
         }
@@ -214,7 +232,7 @@ static void read_inputs(void)
         else if (play_frame >= 50 && play_frame < 56) ng.system[0] |= NG_START;
         if (++play_frame >= 56) play_frame = -1;
     }
-    ng.test = (k[SDL_SCANCODE_F2] || test_frames > 0) ? 0x00 : 0x80;
+    ng.test = (hk_held(HK_SERVICE) || test_frames > 0) ? 0x00 : 0x80;
     if (test_frames > 0) test_frames--;
 }
 
@@ -695,12 +713,59 @@ static void latch_key(SDL_Scancode sc)
             if (cfg.key[j][a] == sc) latched[j][a] = 1;
 }
 
-static void latch_button(const SDL_GamepadButtonEvent *e)
+static void latch_pad(SDL_JoystickID which, int in)
 {
     for (int j = 0; j < 2; j++)
-        if (pads[j] && SDL_GetGamepadID(pads[j]) == e->which)
+        if (pads[j] && SDL_GetGamepadID(pads[j]) == which)
             for (int a = 0; a < ACT_COUNT; a++)
-                if (cfg.button[j][a] == (SDL_GamepadButton)e->button) latched[j][a] = 1;
+                if (cfg.button[j][a] == in) latched[j][a] = 1;
+}
+
+/* The shortcut bound to a key (-1 if none). */
+static int hk_of_key(SDL_Scancode sc)
+{
+    for (int h = 0; h < HK_COUNT; h++)
+        if (sc != SDL_SCANCODE_UNKNOWN && cfg.hk_key[h] == sc) return h;
+    return -1;
+}
+
+static int hk_of_pad(int in)
+{
+    for (int h = 0; h < HK_COUNT; h++)
+        if (in != PAD_NONE && cfg.hk_pad[h] == in) return h;
+    return -1;
+}
+
+static void screenshot(void);
+
+static void change_slot(int d)
+{
+    cfg.slot = (cfg.slot - 1 + d + 9) % 9 + 1;
+    fe_notify(T("Slot %d"), cfg.slot);
+}
+
+/* A shortcut pressed: those that work anywhere (screenshot, fullscreen) and, during the game,
+   the rest. Fast forward and the service button act while held (main loop, read_inputs).
+   Returns 1 if it was handled. */
+static int hotkey(int h, int *paused)
+{
+    switch (h) {
+    case HK_SCREENSHOT: screenshot(); return 1;
+    case HK_FULLSCREEN: cfg.fullscreen = !cfg.fullscreen; fe_apply_video(); return 1;
+    default: break;
+    }
+    if (menu_open() || sounds_open()) return 0;
+    switch (h) {
+    case HK_MENU: menu_pause(); return 1;
+    case HK_PAUSE: *paused = !*paused; fe_notify(T(*paused ? "Paused" : "Resume")); return 1;
+    case HK_SAVE: fe_state_save(); return 1;
+    case HK_LOAD: fe_state_load(); return 1;
+    case HK_SLOT_PREV: change_slot(-1); return 1;
+    case HK_SLOT_NEXT: change_slot(1); return 1;
+    case HK_DEBUG: debug_enable(!debug_enabled()); cfg.debug = debug_enabled(); return 1;
+    case HK_DEV_MENU: fe_dev_menu(); return 1;
+    default: return 0;
+    }
 }
 
 /* With V-sync, the Direct3D 11 driver lets up to 3 frames queue before showing them (DXGI's
@@ -755,40 +820,32 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused)
         return;
     }
     if (sounds_editing()) { sounds_edit_key(sc); return; }
-    if (sc == SDL_SCANCODE_F12) { if (!e->repeat) screenshot(); return; }
-    if (sc == SDL_SCANCODE_F11 || (sc == SDL_SCANCODE_RETURN && (e->mod & SDL_KMOD_ALT))) {
-        cfg.fullscreen = !cfg.fullscreen;
-        fe_apply_video();
-        return;
-    }
+    int h = hk_of_key(sc);
+    if (sc == SDL_SCANCODE_RETURN && (e->mod & SDL_KMOD_ALT)) h = HK_FULLSCREEN;   /* always */
+    if ((h == HK_SCREENSHOT || h == HK_FULLSCREEN) && !e->repeat) { hotkey(h, paused); return; }
     int nav = nav_key(sc);
     menu_set_gamepad(0);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
     if (menu_open()) { if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav); return; }
     if (e->repeat) return;
+    if (h == HK_DEBUG) { hotkey(h, paused); return; }
     int dbg = debug_key(e);
     if (dbg == DEBUG_STEP) { *paused = 1; step = 1; }
     if (dbg != DEBUG_NONE) { cfg.debug = debug_enabled(); return; }
-    switch (sc) {
-    case SDL_SCANCODE_ESCAPE: menu_pause(); break;
-    case SDL_SCANCODE_P: *paused = !*paused; fe_notify(T(*paused ? "Paused" : "Resume")); break;
-    case SDL_SCANCODE_F4: fe_dev_menu(); break;
-    case SDL_SCANCODE_F5: fe_state_save(); break;
-    case SDL_SCANCODE_F9: fe_state_load(); break;
-    default: break;
-    }
+    if (h >= 0) hotkey(h, paused);
 }
 
-static void on_button(const SDL_GamepadButtonEvent *e)
+/* A gamepad input pressed: a button, or a trigger going past half way (PAD_LT / PAD_RT). */
+static void on_pad(SDL_JoystickID which, int in, int *paused)
 {
-    SDL_GamepadButton b = (SDL_GamepadButton)e->button;
-    if (menu_capturing()) { menu_capture_button(b); return; }
+    if (menu_capturing()) { menu_capture_button(in); return; }
     if (sounds_editing()) return;
-    if (b == SDL_GAMEPAD_BUTTON_MISC1) { screenshot(); return; }   /* Share / Capture */
-    SDL_Gamepad *g = SDL_GetGamepadFromID(e->which);
-    int combo = g && ((b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
-                      (b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)));
-    int nav = nav_button(b);
+    int h = hk_of_pad(in);
+    if (h == HK_SCREENSHOT || h == HK_FULLSCREEN) { hotkey(h, paused); return; }
+    SDL_Gamepad *g = SDL_GetGamepadFromID(which);
+    int combo = g && ((in == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
+                      (in == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)));
+    int nav = in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT ? nav_button((SDL_GamepadButton)in) : -1;
     menu_set_gamepad(1);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
     if (menu_open()) {
@@ -796,7 +853,26 @@ static void on_button(const SDL_GamepadButtonEvent *e)
         else if ((nav >= 0 && nav <= 5) || nav >= 9) menu_navigate(nav);
         return;
     }
-    if (b == SDL_GAMEPAD_BUTTON_GUIDE || combo) menu_pause();
+    if (combo) menu_pause();                         /* Back + Start: always the menu */
+    else if (h >= 0) hotkey(h, paused);
+}
+
+/* The triggers as buttons: a press when one goes past half way, released under a quarter. */
+static void on_trigger(const SDL_GamepadAxisEvent *e, int *paused)
+{
+    static uint8_t down[2][2];
+    if (e->axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e->axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return;
+    int t = e->axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    for (int j = 0; j < 2; j++) {
+        if (!pads[j] || SDL_GetGamepadID(pads[j]) != e->which) continue;
+        if (!down[j][t] && e->value > 16000) {
+            down[j][t] = 1;
+            latch_pad(e->which, t ? PAD_RT : PAD_LT);
+            on_pad(e->which, t ? PAD_RT : PAD_LT, paused);
+        } else if (down[j][t] && e->value < 8000) {
+            down[j][t] = 0;
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ ROMs */
@@ -1017,7 +1093,12 @@ int window_run(const Options *o)
     }
     static int16_t samples[4096 * 2];
     uint64_t audio_frames = 0, audio_drops = 0, audio_empty = 0, audio_queue_sum = 0;
-    if (!cfg.start_screen) fe_notify(T("Esc: menu   F5/F9: save/load game"));
+    if (!cfg.start_screen) {
+        char k[3][32];
+        const SDL_Scancode hk[3] = {cfg.hk_key[HK_MENU], cfg.hk_key[HK_SAVE], cfg.hk_key[HK_LOAD]};
+        for (int i = 0; i < 3; i++) snprintf(k[i], sizeof k[i], "%s", hk[i] ? SDL_GetScancodeName(hk[i]) : "-");
+        fe_notify(T("%s: menu   %s/%s: save/load game"), k[0], k[1], k[2]);
+    }
     if (!profile_supported()) fe_notify(T("Unrecognized game version: cheats and debug are off"));
 
     /* PD_WINDOW_TEST=N,file.png[,menu|settings|cheats|debug|sounds|play|rename]: after N frames,
@@ -1027,7 +1108,7 @@ int window_run(const Options *o)
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
-    int test_mouse = 0, test_bossbar = 0, test_rush_run = 0, test_shot = 0;
+    int test_mouse = 0, test_bossbar = 0, test_rush_run = 0, test_shot = 0, test_hotkeys = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -1048,6 +1129,7 @@ int window_run(const Options *o)
         /* the health bar: the followed enemies count as hit (with PD_LOAD_STATE in a boss fight) */
         test_bossbar = !strcmp(extra, "bossbar");
         test_shot = !strcmp(extra, "screenshot");
+        test_hotkeys = !strcmp(extra, "hotkeys");    /* the next-slot and quick-save keys, as events */
         /* the mouse: a move and a click on the start screen's "Game modes" (second option
            without a saved game), then a click on the Arcade card's up arrow (continues 3 -> 5) */
         test_mouse = !strcmp(extra, "mouse");
@@ -1103,6 +1185,14 @@ int window_run(const Options *o)
         if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
         if (test_frame_count && test_bossbar && frames_shown == test_frame_count / 2) bossbar_test_engage();
         if (test_frame_count && test_shot && frames_shown == test_frame_count - 4) screenshot();
+        if (test_frame_count && test_hotkeys && (frames_shown == test_frame_count - 10 ||
+                                                 frames_shown == test_frame_count - 6)) {
+            SDL_Event k = {0};
+            k.type = SDL_EVENT_KEY_DOWN;
+            k.key.down = true;
+            k.key.scancode = cfg.hk_key[frames_shown == test_frame_count - 10 ? HK_SLOT_NEXT : HK_SAVE];
+            SDL_PushEvent(&k);
+        }
         if (test_frame_count && test_mouse && (frames_shown == test_frame_count - 4 || frames_shown == test_frame_count - 2)) {
             int ww, wh;
             SDL_GetWindowSize(window, &ww, &wh);
@@ -1178,7 +1268,11 @@ int window_run(const Options *o)
             case SDL_EVENT_QUIT: quit = 1; break;
             case SDL_EVENT_KEY_DOWN: on_key(&e.key, &paused); break;
             case SDL_EVENT_TEXT_INPUT: sounds_text(e.text.text); break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN: latch_button(&e.gbutton); on_button(&e.gbutton); break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                latch_pad(e.gbutton.which, e.gbutton.button);
+                on_pad(e.gbutton.which, e.gbutton.button, &paused);
+                break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION: on_trigger(&e.gaxis, &paused); break;
             case SDL_EVENT_GAMEPAD_ADDED: pad_added(e.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: pad_removed(e.gdevice.which); break;
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: cfg.fullscreen = 1; hz = monitor_rate(); break;
@@ -1236,10 +1330,8 @@ int window_run(const Options *o)
         previous = now;
         loops++;
         if (quit_after > 0 && (now - start) / 1e9 >= quit_after) quit = 1;
-        /* Fast-forward: Tab or the right trigger, x4 and silent (not in Arcade mode). */
-        const bool *keys = SDL_GetKeyboardState(NULL);
-        int fast = !arc.active && !menu_open() && !sounds_open() && !paused &&
-                   (keys[SDL_SCANCODE_TAB] || (pads[0] && SDL_GetGamepadAxis(pads[0], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000));
+        /* Fast-forward: its shortcut held (Tab, the right trigger), x4 and silent (not in Arcade mode). */
+        int fast = !arc.active && !menu_open() && !sounds_open() && !paused && hk_held(HK_FAST);
         if (fast) frames *= 4;
         if (unfocused) frames = 0;                    /* paused while the window is not active */
         /* Fast boot: a slice per refresh (the window keeps answering), then the game as usual. */

@@ -2,7 +2,9 @@
  *
  * Keys use SDL names (SDL_GetScancodeName: "Up", "Z", "Left Shift"...) and gamepad buttons use
  * those of SDL_GetGamepadStringForButton ("a", "b", "x", "y", "start", "back", "dpup"..., with
- * the Xbox layout: "a" is the bottom button). An empty key or button leaves the action unbound.
+ * the Xbox layout: "a" is the bottom button; the triggers are "lefttrigger" / "righttrigger"). An
+ * empty key or button leaves the action unbound. [shortcuts] and [shortcuts_gamepad] hold the
+ * port's own keys (menu, quick save...).
  *
  * Files written by older (Spanish) versions still load: every old section, key, action and value
  * name is accepted as an alias, and the file is rewritten in English on the next save.
@@ -28,6 +30,32 @@ const char *const ACTION_LABEL[ACT_COUNT] = {
     "Up", "Down", "Left", "Right", "A (fire)", "B (jump)", "C (grenade)", "D",
     "Start", "Coin", "Autofire",
 };
+
+const char *const HOTKEY_KEY[HK_COUNT] = {
+    "menu", "pause", "quick_save", "quick_load", "slot_previous", "slot_next", "fast_forward",
+    "screenshot", "fullscreen", "debug_panel", "service", "developer_menu",
+};
+const char *const HOTKEY_LABEL[HK_COUNT] = {
+    "Menu", "Pause", "Quick save", "Quick load", "Previous slot", "Next slot", "Fast forward",
+    "Screenshot", "Fullscreen", "Debug panel", "Service button", "Developer menu",
+};
+
+const char *pad_input_name(int in)
+{
+    if (in == PAD_LT) return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    if (in == PAD_RT) return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    if (in < 0 || in >= SDL_GAMEPAD_BUTTON_COUNT) return NULL;
+    return SDL_GetGamepadStringForButton((SDL_GamepadButton)in);
+}
+
+int pad_input_from_name(const char *s)
+{
+    if (!*s) return PAD_NONE;
+    SDL_GamepadAxis ax = SDL_GetGamepadAxisFromString(s);
+    if (ax == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return PAD_LT;
+    if (ax == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return PAD_RT;
+    return SDL_GetGamepadButtonFromString(s);             /* SDL_GAMEPAD_BUTTON_INVALID = PAD_NONE */
+}
 
 static const char *const ASPECT_NAME[ASPECT_COUNT] = {"4:3", "square"};
 static const char *const ASPECT_NAME_OLD[ASPECT_COUNT] = {"4:3", "pixeles"};
@@ -64,7 +92,7 @@ void config_defaults(Config *c)
         SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_2, SDL_SCANCODE_6,
         SDL_SCANCODE_G,
     };
-    static const SDL_GamepadButton b[ACT_COUNT] = {
+    static const int b[ACT_COUNT] = {
         SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT,
         SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_SOUTH,
         SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_BACK,
@@ -75,6 +103,19 @@ void config_defaults(Config *c)
         c->key[1][i] = t2[i];
         c->button[0][i] = c->button[1][i] = b[i];
     }
+    /* shortcuts: the keys the port always had (F7 / F8 for the slot are new); on the gamepad the
+       Guide button, the right trigger and Share / Capture, the rest unbound */
+    static const SDL_Scancode hk[HK_COUNT] = {
+        SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P, SDL_SCANCODE_F5, SDL_SCANCODE_F9, SDL_SCANCODE_F7, SDL_SCANCODE_F8,
+        SDL_SCANCODE_TAB, SDL_SCANCODE_F12, SDL_SCANCODE_F11, SDL_SCANCODE_F3, SDL_SCANCODE_F2, SDL_SCANCODE_F4,
+    };
+    for (int h = 0; h < HK_COUNT; h++) {
+        c->hk_key[h] = hk[h];
+        c->hk_pad[h] = PAD_NONE;
+    }
+    c->hk_pad[HK_MENU] = SDL_GAMEPAD_BUTTON_GUIDE;
+    c->hk_pad[HK_FAST] = PAD_RT;
+    c->hk_pad[HK_SCREENSHOT] = SDL_GAMEPAD_BUTTON_MISC1;
 }
 
 static char *trim(char *s)
@@ -174,7 +215,13 @@ int config_load(Config *c, const char *path)
             if (a >= 0) c->key[j][a] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
         } else if ((j = player_section(section, "gamepad")) >= 0 || (j = player_section(section, "mando")) >= 0) {
             int a = lookup(ACTION_KEY, ACTION_KEY_OLD, ACT_COUNT, k, -1);
-            if (a >= 0) c->button[j][a] = *v ? SDL_GetGamepadButtonFromString(v) : SDL_GAMEPAD_BUTTON_INVALID;
+            if (a >= 0) c->button[j][a] = pad_input_from_name(v);
+        } else if (!strcmp(section, "shortcuts")) {
+            int h = lookup(HOTKEY_KEY, NULL, HK_COUNT, k, -1);
+            if (h >= 0) c->hk_key[h] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
+        } else if (!strcmp(section, "shortcuts_gamepad")) {
+            int h = lookup(HOTKEY_KEY, NULL, HK_COUNT, k, -1);
+            if (h >= 0) c->hk_pad[h] = pad_input_from_name(v);
         }
     }
     fclose(f);
@@ -224,9 +271,17 @@ int config_save(const Config *c, const char *path)
                     c->key[j][a] != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(c->key[j][a]) : "");
         fprintf(f, "\n[gamepad%d]\n", j + 1);
         for (int a = 0; a < ACT_COUNT; a++) {
-            const char *n = c->button[j][a] != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(c->button[j][a]) : NULL;
+            const char *n = pad_input_name(c->button[j][a]);
             fprintf(f, "%s=%s\n", ACTION_KEY[a], n ? n : "");
         }
+    }
+    fprintf(f, "\n; shortcuts of the port, common to both players (empty = unbound)\n[shortcuts]\n");
+    for (int h = 0; h < HK_COUNT; h++)
+        fprintf(f, "%s=%s\n", HOTKEY_KEY[h], c->hk_key[h] != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(c->hk_key[h]) : "");
+    fprintf(f, "\n[shortcuts_gamepad]\n");
+    for (int h = 0; h < HK_COUNT; h++) {
+        const char *n = pad_input_name(c->hk_pad[h]);
+        fprintf(f, "%s=%s\n", HOTKEY_KEY[h], n ? n : "");
     }
     fclose(f);
     return 0;
