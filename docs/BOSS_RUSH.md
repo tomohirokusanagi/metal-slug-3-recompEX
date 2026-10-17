@@ -121,8 +121,10 @@ RAM: the game is the same with it on or off.
   frames: a part freed with its parent is not a fight), follows the one hit last, stays while it
   lives and fades out 1.5 s after its death.
 - The boss's name is centered over the bar (`name` in the profile; the full life too, when known:
-  right after loading a game the bar still knows it). Drawn over the game image's bottom, in the
-  menus' colors and fonts, with a light trail of the damage just taken.
+  right after loading a game the bar still knows it). Drawn over the game image's bottom from a sprite
+  a friend of the user's made (drawn in code from its measures, no image in the repo): a
+  yellow and black hazard-stripe frame with a glossy red fill, the life lost darkened and a light
+  trail of the damage just taken.
 - Tests: `mslug3_bossbar_m1` (`PD_BOSSBAR=1` prints the bar's changes): the Mission 1 boss from its
   first hit to its death, never its part. Window check: `PD_SAVE_STATE=frame,file` (headless) and
   `PD_LOAD_STATE=file` with `PD_WINDOW_TEST=120,file.png,bossbar`.
