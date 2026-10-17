@@ -29,6 +29,7 @@
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
+#include "runahead.h"
 
 /* ------------------------------------------------------------------ input script */
 typedef struct { unsigned long long from, to; uint8_t joy, sys[2], test; } Span;
@@ -741,6 +742,9 @@ int headless_run(const Options *o)
             snprintf(path, sizeof path, "%s/port_%06llu.bmp", o->output ? o->output : ".", label);
             if (save_bmp(path) != 0) fprintf(stderr, "Could not write %s\n", path);
         }
+        /* PD_RUNAHEAD=n: run-ahead after every frame, as the window does (the real frames must not
+           change: mslug3_start_runahead_vs_mame) */
+        if (getenv("PD_RUNAHEAD")) runahead_frames(atoi(getenv("PD_RUNAHEAD")));
     }
     double s = (double)(SDL_GetTicksNS() - t0) / 1e9;
     printf("frames: %llu in %.2f s (%.0f frames/s)  recompiled steps: %llu  interpreted: %llu\n",

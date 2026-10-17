@@ -73,6 +73,8 @@ The game files are recognized by their hashes, not by their names.
   - keyboard and gamepad for two players, remappable;
   - autofire per player;
   - gamepad rumble driven by the game's sound effects.
+- **Run-ahead** (optional, off by default): the game's reaction to a button is shown a frame
+  sooner by emulating ahead, without changing the game.
 - **Quality of life:** fast boot (skips the BIOS screen), fast forward, pause when the window
   is not active, PNG screenshots.
 - **Slowdown:** optional removal of the original slowdown (68000 at 2x or 4x speed).

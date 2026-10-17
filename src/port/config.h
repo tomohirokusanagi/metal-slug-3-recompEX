@@ -54,6 +54,7 @@ typedef struct {
     int focus_pause;                     /* pause while the window is not active */
     int fast_boot;                       /* run the BIOS boot unseen, as fast as possible */
     int boss_bar;                        /* big enemies' health bar (bossbar.c) */
+    int runahead;                        /* frames emulated ahead (runahead.c): 0 = off */
     /* controls: [player][action] */
     SDL_Scancode key[2][ACT_COUNT];
     int button[2][ACT_COUNT];            /* PAD_* */

@@ -86,12 +86,39 @@ going through the whole list, with a picture of the device.
   gets Z, the fire key: they swap, as the ini then says), `hotkeys` (next slot and quick save
   through their shortcuts).
 
+## Run-ahead (Settings > Game)
+
+Asked for by the user ("mejorar el input"): less input lag. Off by default (the user's choice);
+allowed in every mode, Arcade and Boss Rush too (it does not change the game).
+
+- **The game's own lag**, measured first (`analysis\runahead\measure_lag.py`: a scripted start
+  into Mission 1, a button pressed at each of 12 consecutive frames, the first image that differs
+  from a run without it): Metal Slug 3 shows the reaction 1 or 2 frames after the press,
+  alternating with the phase of its 30 Hz logic, the same for jump, fire and moving.
+- **How** (`src/port/runahead.c`): after the real frames of a refresh (and after their audio is
+  queued: loading a state drops pending audio), the state is saved in memory, 1 or 2 frames are
+  run with the same inputs, their last image is kept, the state is loaded back and that image is
+  shown. The frames ahead have no audio and none of the frontend's hooks (rumble, Boss Rush, the
+  tests' fingerprints and timed inputs); records, progress and the health bar only see the real
+  frames. Not with fast-forward.
+- **1 frame** always shows the reaction a frame (16.9 ms) sooner: 0 or 1 frames instead of 1 or 2.
+  **2 frames** shows it at once on half of the presses but goes past the game's lag on the other
+  half, where the image may jump; the option's help says so.
+- **The game does not change:** `mslug3_start_runahead_vs_mame` and `..._audio_vs_mame` run the
+  start run against MAME with `PD_RUNAHEAD=2` (run-ahead after every frame in headless mode):
+  RAM, palette, image and audio identical. (A first version failed there: the tests' timed inputs,
+  applied through `ng_before_input_read`, were consumed by the frames ahead.)
+- **Cost** (the start run, 9001 frames, headless): with the recompiled program 1262 frames/s, 614
+  with 1 frame ahead, 420 with 2; interpreter only (the release) 474, 241 and 160, still 2.7 times
+  real time with 2.
+- Window check: `PD_WINDOW_TEST=90,file.png,gametab` (Settings > Game, the Run-ahead row).
+
 ## Planned (asked about, not started)
 
 Each one only when the user approves it.
 
 - Low resolutions for CRTs, Discord Rich Presence (needs a
-  Discord Application ID from the user), rewind, run-ahead, CRT shaders.
+  Discord Application ID from the user), rewind, CRT shaders.
 - Boss Rush with the other bosses (an idea for later): Hi-Do and the Clone Incubator start their
   sections (easy); Hairbuster Riberts and Rugname end long sections; the Twin Ohumein-Conga is not
   found yet (`docs/BOSS_RUSH.md`, stage 4).

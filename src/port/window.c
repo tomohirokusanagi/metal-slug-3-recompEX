@@ -56,6 +56,7 @@
 #include "profile.h"
 #include "port.h"
 #include "sounds.h"
+#include "runahead.h"
 #include "version.h"
 
 void machine_start(const Options *o);
@@ -1152,6 +1153,7 @@ int window_run(const Options *o)
         if (!strcmp(extra, "keyboard") || !strcmp(extra, "kbcapture")) test_tab = 3;
         if (!strcmp(extra, "gamepad") || !strcmp(extra, "padcapture")) test_tab = 4;
         if (!strcmp(extra, "kbscroll")) { test_tab = 3; test_rows = 18; }
+        if (!strcmp(extra, "gametab")) { test_tab = 2; test_rows = 3; }    /* Settings > Game, Run-ahead */
         test_capture = !strcmp(extra, "kbcapture") || !strcmp(extra, "padcapture");
         /* kbswap: on the keyboard tab, "Down" gets Z (A, fire): the two swap (the ini says) */
         if (!strcmp(extra, "kbswap")) test_tab = 3, test_capture = 2;
@@ -1365,6 +1367,7 @@ int window_run(const Options *o)
             for (int c = 0; c < 120 && booting(); c++) ng_run_frame();
             frames = 0;
         }
+        int real = 0;                                 /* game frames run with the player's inputs */
         for (int c = 0; c < frames; c++) {
             if (sounds_open()) {
                 sounds_frame();
@@ -1399,6 +1402,7 @@ int window_run(const Options *o)
                 }
                 if (arc.active) arcade_frame();
                 step = 0;
+                real = 1;
             }
         }
         if (audio && vsync) {
@@ -1432,6 +1436,9 @@ int window_run(const Options *o)
             else if (n)
                 audio_drops++;
         }
+        /* Run-ahead: the image of the frames ahead, after the real frames' audio was queued (loading
+           the state back drops pending audio); not with fast-forward, which already skips */
+        if (real && cfg.runahead && !fast) runahead_frames(cfg.runahead);
         int w, h;
         SDL_GetRenderOutputSize(render, &w, &h);
         SDL_SetRenderDrawColor(render, 0, 0, 0, 255);

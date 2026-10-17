@@ -45,7 +45,7 @@ enum {
     /* records */
     OP_RECORDS, OP_REC_RUSH, OP_REC_RUSH_BOSSES, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
-    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR,
+    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR, OP_RUNAHEAD,
     /* settings */
     OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES,
     OP_VOLUME, OP_RUMBLE,
@@ -83,7 +83,7 @@ PAGE(P_SAVES, L_LIST, 0, "SAVES", OP_SAVE, OP_LOAD);
 /* Settings: one tab each. */
 PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_FILTER, OP_INTEGER, OP_SCANLINES, OP_VSYNC);
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
-PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
+PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_RUNAHEAD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
 PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
 PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
@@ -257,6 +257,7 @@ static const char *label_en(int op)
     case OP_FOCUS_PAUSE: return "Pause when inactive";
     case OP_FAST_BOOT: return "Fast boot";
     case OP_BOSS_BAR: return "Boss health bar";
+    case OP_RUNAHEAD: return "Run-ahead";
     case OP_RESET: return "Reset the machine";
     default: return "?";
     }
@@ -479,6 +480,10 @@ static void value(int op, char *b, size_t n)
     case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
     case OP_FAST_BOOT: snprintf(b, n, "%s", T(cfg.fast_boot ? "Yes" : "No")); break;
     case OP_BOSS_BAR: snprintf(b, n, "%s", T(cfg.boss_bar ? "Yes" : "No")); break;
+    case OP_RUNAHEAD:
+        if (cfg.runahead) snprintf(b, n, T(cfg.runahead == 1 ? "%d frame" : "%d frames"), cfg.runahead);
+        else snprintf(b, n, "%s", T("Off"));
+        break;
     case OP_WINDOW_SIZE: snprintf(b, n, "x%d", cfg.scale); break;
     case OP_ARCADE:
         if (ARC_CONTINUES[arc_choice] < 0) snprintf(b, n, "%s", T("Infinite"));
@@ -603,7 +608,10 @@ static const char *help_en(int op)
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
     case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
-    case OP_BOSS_BAR: return "The life of bosses and big enemies, from their first hit (drawn over the game, the game is not changed)";
+    case OP_BOSS_BAR: return "The life of the bosses, from their first hit (drawn over the game, the game is not changed)";
+    case OP_RUNAHEAD:
+        return "Less input lag: the game's reaction is shown sooner by emulating ahead (the game is not "
+               "changed). 1 frame is enough for Metal Slug 3; 2 may make the image jump";
     case OP_RES_DONE: return "Back to the start screen";
     case OP_RECORDS: return "Best times and scores of each mission and of Arcade mode";
     case OP_RES_BOSSES: return "In one game: two in Mission 2, two in Mission 5";
@@ -717,6 +725,7 @@ static void do_action(int op, int d)
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
     case OP_BOSS_BAR: cfg.boss_bar = !cfg.boss_bar; break;
+    case OP_RUNAHEAD: cfg.runahead = cycle(cfg.runahead, d ? d : 1, 3); break;
     case OP_WINDOW_SIZE: {
         int max = fe_max_window_scale();
         cfg.scale = d ? cycle(cfg.scale - 1, d, max) + 1 : cfg.scale % max + 1;

@@ -99,7 +99,7 @@ if(WIN32)
 endif()
 set(PORT_SOURCES port/main.c port/headless.c port/window.c port/config.c port/debug.c port/font.c port/ui_font.c
     port/find_game.c port/lang.c port/profile.c port/cheats.c port/logo.c port/menu.c port/sounds.c
-    port/progress.c port/records.c port/bossbar.c port/bossrush.c
+    port/progress.c port/records.c port/bossbar.c port/bossrush.c port/runahead.c
     ${PROJECT_SOURCE_DIR}/external/fonts/black_ops_one.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_regular.c
     ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_semibold.c ${PROJECT_SOURCE_DIR}/external/fonts/chakra_petch_bold.c)
 
@@ -219,6 +219,22 @@ if(EXISTS "${PD_ROMS}/mslug3_game_m68k")
                              --frames ${frames} --date ${date} ${known}
                              --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_${run}_fingerprints_port.txt)
             set_tests_properties(mslug3_${run}_vs_mame PROPERTIES LABELS mslug3 ENVIRONMENT "${env}")
+            if(run STREQUAL "start")                      # run-ahead (runahead.c) leaves the game unchanged
+                add_test(NAME mslug3_start_runahead_vs_mame
+                         COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_mission.py
+                                 --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                                 --inputs ${base}_inputs.txt --reference ${base}_fingerprints.txt
+                                 --frames ${frames} --date ${date} ${known}
+                                 --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_start_runahead_fingerprints_port.txt)
+                add_test(NAME mslug3_start_runahead_audio_vs_mame
+                         COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
+                                 --exe $<TARGET_FILE:mslug3> --roms ${PD_ROMS}
+                                 --inputs ${base}_inputs.txt --reference ${base}_mame.wav
+                                 --frames ${frames} --date ${date}
+                                 --output ${CMAKE_CURRENT_BINARY_DIR}/mslug3_start_runahead_port.wav)
+                set_tests_properties(mslug3_start_runahead_vs_mame mslug3_start_runahead_audio_vs_mame
+                                     PROPERTIES LABELS mslug3 ENVIRONMENT "PD_RUNAHEAD=2")
+            endif()
             if(EXISTS "${base}_mame.wav")
                 add_test(NAME mslug3_${run}_audio_vs_mame
                          COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/verify_audio.py
