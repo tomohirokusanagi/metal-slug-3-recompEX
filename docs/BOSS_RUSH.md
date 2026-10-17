@@ -125,8 +125,10 @@ RAM: the game is the same with it on or off.
   drawn in code from its measures (no image in the repo): a yellow and black hazard-stripe frame
   with a glossy red fill, the life lost darkened and a light trail of the damage just taken. First
   across the bottom of the image; then (asked by the user: it covered the bosses' openings) upright
-  and thinner at the right edge, under player 2's score, emptying from the top, with the name
-  right-aligned above it.
+  and thinner at the right edge, 10 game pixels in, under player 2's score, emptying from the
+  top. The name is written down its left side with the letters upright, one under another (as
+  East Asian vertical text; smaller when it is longer than the bar). The bar appears in 30
+  frames: it slides in from the edge, fades in and fills up.
 - Tests: `mslug3_bossbar_m1` (`PD_BOSSBAR=1` prints the bar's changes): the Mission 1 boss from its
   first hit to its death, never its part. Window check: `PD_SAVE_STATE=frame,file` (headless) and
   `PD_LOAD_STATE=file` with `PD_WINDOW_TEST=120,file.png,bossbar`.

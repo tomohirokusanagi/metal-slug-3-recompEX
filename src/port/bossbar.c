@@ -26,6 +26,7 @@ typedef struct {
 static Enemy e[TRACKED];
 static float shown = -1, trail = -1;      /* drawn fraction and the damage trail */
 static int shown_slot = -1;
+static uint64_t shown_at;                 /* emulated frame when the bar appeared */
 static char describe[96];
 
 int bossbar_supported(void) { return game_profile.object_list && profile_supported(); }
@@ -152,7 +153,7 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
     int k = current();
     if (k < 0) { shown = trail = -1; shown_slot = -1; return; }
     float frac = e[k].full ? (float)e[k].life / (float)e[k].full : 0;
-    if (k != shown_slot || shown < 0) { shown = trail = frac; shown_slot = k; }
+    if (k != shown_slot || shown < 0) { shown = trail = frac; shown_slot = k; shown_at = ng.frames; }
     shown += (frac - shown) * 0.35f;                     /* quick to the value */
     if (trail < shown) trail = shown;
     else trail -= SDL_max(0.002f, (trail - shown) * 0.05f);   /* the damage trail catches up slowly */
@@ -161,16 +162,19 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
        right edge under player 2's score: a hazard-stripe frame 57 sprite pixels wide with a glossy
        red fill inset that empties from the top; in game pixels (320 x 224), scaled */
     float s = game.h / 224.0f;
-    float w = 9 * s, h = 132 * s, x = game.x + game.w - w - 5 * s, y = game.y + 50 * s;
+    /* appearing: in 30 frames (0.5 s) it slides in from the right edge, fades in and fills up (ease-out) */
+    float t = SDL_min(1.0f, (float)(ng.frames - shown_at) / 30), in = 1 - (1 - t) * (1 - t) * (1 - t);
+    float w = 9 * s, h = 132 * s, x = game.x + game.w - w - 10 * s + (1 - in) * 16 * s, y = game.y + 50 * s;
     float u = w / 57;                                    /* one sprite pixel */
-    float alpha = e[k].gone ? SDL_max(0.0f, 1.0f - (float)e[k].gone / LINGER) : 1.0f;
+    float alpha = (e[k].gone ? SDL_max(0.0f, 1.0f - (float)e[k].gone / LINGER) : 1.0f) * in;
+    float full = shown * in, behind = trail * in;
     int a = (int)(alpha * 255);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     fill(r, x, y, w, h, 0x1A1A1F, a);
     stripes(r, x, y, w, h, alpha);
     /* the fill: 5 / 7 sprite pixels in from the left / right, 5 / 8 from the top / bottom */
     float fx = x + 5 * u, fy = y + 5 * u, fw = w - 12 * u, fh = h - 13 * u;
-    float lost = fh * (1 - shown), taken = fh * (trail - shown);
+    float lost = fh * (1 - full), taken = fh * (behind - full);
     fill(r, fx, fy, fw, lost, 0x000000, (int)(alpha * 150));                   /* life lost */
     fill(r, fx, fy + lost - taken, fw, taken, 0xFFC8BE, (int)(alpha * 215));  /* damage just taken */
     /* the red's bands, left to right (46 in the sprite: its top to bottom) */
@@ -184,12 +188,20 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
         fill(r, bx, fy + lost, bw, fh - lost, band[i].c, a);
         bx += bw;
     }
-    /* the boss's name over the bar, right-aligned with it, in the menu fonts at the output's size */
+    /* the boss's name, in the menu fonts at the output's pixel size */
     const char *label = e[k].boss->name ? e[k].boss->name : T("BOSS");
     float size = 8 * s;
     SDL_Color c = {0xFF, 0xBC, 0x3D, (Uint8)a};            /* the stripes' yellow */
     SDL_Color shadow = {0, 0, 0, (Uint8)(alpha * 200)};
-    float right = x + w, ty = y - 6 * s;
-    ui_text_right(r, UI_STENCIL, size, 0.4f * s, right + 0.6f * s, ty + 0.6f * s, shadow, label);
-    ui_text_right(r, UI_STENCIL, size, 0.4f * s, right, ty, c, label);
+    /* written top to bottom with the letters upright, one under another (as East Asian vertical
+       text), to the left of the bar and from its top; smaller when the name is longer than the bar */
+    int n = (int)strlen(label);
+    float step = SDL_min(9.5f * s, h / (n > 0 ? n : 1)), size2 = SDL_min(size, step / 1.15f);
+    float xm = x - 6 * s, ym = y + step / 2;
+    for (int i = 0; i < n; i++, ym += step) {
+        if (label[i] == ' ') continue;
+        char ch[2] = {label[i], 0};
+        ui_text_centered(r, UI_STENCIL, size2, 0, xm + 0.6f * s, ym + 0.6f * s, shadow, ch);
+        ui_text_centered(r, UI_STENCIL, size2, 0, xm, ym, c, ch);
+    }
 }
