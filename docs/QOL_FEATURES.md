@@ -60,3 +60,6 @@ Each one only when the user approves it.
 
 - Low resolutions for CRTs, Discord Rich Presence (needs a
   Discord Application ID from the user), rewind, run-ahead, CRT shaders.
+- Boss Rush with the other bosses (an idea for later): Hi-Do and the Clone Incubator start their
+  sections (easy); Hairbuster Riberts and Rugname end long sections; the Twin Ohumein-Conga is not
+  found yet (`docs/BOSS_RUSH.md`, stage 4).
