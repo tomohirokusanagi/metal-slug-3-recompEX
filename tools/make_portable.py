@@ -31,7 +31,8 @@ so nothing is installed or written on the computer. Your game files are in the "
 
 Keys: Esc menu - F5/F9 save/load state - F11 fullscreen - F12 screenshot - F3 debug panel.
 Player 1: arrows, Z shoot, X jump, C grenade, 1 start, 5 coin, B autofire.
-Gamepads work out of the box (Guide or Back+Start opens the menu).
+Gamepads work out of the box (Guide or Back+Start opens the menu, Share takes a screenshot).
+Screenshots go to the "screenshots" folder inside "save".
 
 --
 
@@ -42,7 +43,7 @@ juego estan en la carpeta "game".
 Teclas: Esc menu - F5/F9 guardar/cargar partida - F11 pantalla completa - F12 captura -
 F3 panel de depuracion. Jugador 1: flechas, Z disparar, X saltar, C granada, 1 start,
 5 moneda, B disparo automatico. Los mandos funcionan sin configurar (Guide o Back+Start abre
-el menu).
+el menu; Share saca una captura). Las capturas van a la carpeta "screenshots" dentro de "save".
 
 {title} is (c) SNK CORPORATION. Unofficial fan project, not affiliated with or endorsed by SNK.
 """

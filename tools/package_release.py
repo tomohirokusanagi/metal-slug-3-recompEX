@@ -33,7 +33,8 @@ or press ENTER to choose a folder.
 
 Keys: Esc menu - F5/F9 save/load state - F11 fullscreen - F12 screenshot - F3 debug panel.
 Player 1: arrows, Z shoot, X jump, C grenade, 1 start, 5 coin, B autofire.
-Gamepads work out of the box (Guide or Back+Start opens the menu).
+Gamepads work out of the box (Guide or Back+Start opens the menu, Share takes a screenshot).
+Screenshots go to the "screenshots" folder of the settings.
 
 Metal Slug X is (c) SNK CORPORATION. This is an unofficial fan project, not affiliated with
 or endorsed by SNK. The port's code is MIT licensed (LICENSE.txt); third-party licenses are in

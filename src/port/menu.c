@@ -93,9 +93,10 @@ static int last_tab;
 
 /* Cheat selections (session only). */
 static int cheat_player, cheat_weapon = 5, cheat_lives = 9, cheat_vehicle;
-/* Arcade mode continues: 0, 3, 5 or infinite. */
-static const int ARC_CONTINUES[4] = {0, 3, 5, -1};
-static int arc_choice = 1;
+/* Arcade mode continues: 0, 1, 3, 5 or infinite. */
+static const int ARC_CONTINUES[] = {0, 1, 3, 5, -1};
+#define N_ARC_CONTINUES ((int)(sizeof ARC_CONTINUES / sizeof ARC_CONTINUES[0]))
+static int arc_choice = 2;                       /* 3 */
 static int gamepad_hints;
 
 /* The selected player's form in the profile's list; any other form (normal with a weapon, a
@@ -545,7 +546,7 @@ static void do_action(int op, int d)
     case OP_BACK_TO_START: case OP_RES_DONE: if (!d) { fe_back_to_start(); menu_start(); } break;
     case OP_RESUME: if (!d && fe_resume()) close_menu(); break;
     case OP_ARCADE:
-        if (d) arc_choice = cycle(arc_choice, d, 4);
+        if (d) arc_choice = cycle(arc_choice, d, N_ARC_CONTINUES);
         else { close_menu(); fe_arcade_start(ARC_CONTINUES[arc_choice]); }
         break;
     case OP_MISSIONS: if (!d) push_page(&P_MISSIONS); break;

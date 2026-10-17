@@ -159,7 +159,7 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
     /* the sprite (a friend of the user's design, drawn from its measures): a hazard-stripe frame,
        57 sprite pixels tall, with a glossy red fill inset; in game pixels (320 x 224), scaled */
     float s = game.h / 224.0f;
-    float w = 192 * s, h = 16 * s, x = game.x + (game.w - w) / 2, y = game.y + game.h - 30 * s;
+    float w = 192 * s, h = 14.4f * s, x = game.x + (game.w - w) / 2, y = game.y + game.h - 30 * s;
     float u = h / 57;                                    /* one sprite pixel */
     float alpha = e[k].gone ? SDL_max(0.0f, 1.0f - (float)e[k].gone / LINGER) : 1.0f;
     int a = (int)(alpha * 255);

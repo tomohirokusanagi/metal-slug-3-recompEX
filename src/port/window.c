@@ -714,7 +714,33 @@ static void reduce_frame_latency(SDL_Renderer *r)
 #endif
 }
 
-static void on_key(const SDL_KeyboardEvent *e, int *paused, int *screenshots)
+/* F12 or the gamepad's Share / Capture button: the game image (320 x 224, without the menus or
+   the bar) as a PNG in the "screenshots" folder of the preferences, named by date and time. */
+static void screenshot(void)
+{
+    char dir[1100], r[1200];
+    snprintf(dir, sizeof dir, "%sscreenshots", pref_dir);
+    SDL_CreateDirectory(dir);
+    SDL_Time now = 0;
+    SDL_DateTime t = {0};
+    SDL_GetCurrentTime(&now);
+    SDL_TimeToDateTime(now, &t, true);
+    SDL_PathInfo info;
+    for (int n = 1; n < 100; n++) {                /* two in the same second: _2, _3... */
+        int len = snprintf(r, sizeof r, "%s/%s_%04d%02d%02d_%02d%02d%02d", dir, ng_game->id, t.year, t.month,
+                           t.day, t.hour, t.minute, t.second);
+        if (n > 1) snprintf(r + len, sizeof r - (size_t)len, "_%d", n);
+        snprintf(r + strlen(r), sizeof r - strlen(r), ".png");
+        if (!SDL_GetPathInfo(r, &info)) break;
+    }
+    SDL_Surface *s = SDL_CreateSurfaceFrom(NG_WIDTH, NG_HEIGHT, SDL_PIXELFORMAT_XRGB8888, ng.screen, NG_WIDTH * 4);
+    int ok = s && SDL_SavePNG(s, r);
+    if (s) SDL_DestroySurface(s);
+    if (ok) fe_notify(T("Screenshot saved"));
+    else fe_notify(T("Could not save the screenshot"));
+}
+
+static void on_key(const SDL_KeyboardEvent *e, int *paused)
 {
     SDL_Scancode sc = e->scancode;
     if (!e->repeat && !menu_capturing() && !sounds_editing()) latch_key(sc);
@@ -723,6 +749,7 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused, int *screenshots)
         return;
     }
     if (sounds_editing()) { sounds_edit_key(sc); return; }
+    if (sc == SDL_SCANCODE_F12) { if (!e->repeat) screenshot(); return; }
     if (sc == SDL_SCANCODE_F11 || (sc == SDL_SCANCODE_RETURN && (e->mod & SDL_KMOD_ALT))) {
         cfg.fullscreen = !cfg.fullscreen;
         fe_apply_video();
@@ -742,12 +769,6 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused, int *screenshots)
     case SDL_SCANCODE_F4: fe_dev_menu(); break;
     case SDL_SCANCODE_F5: fe_state_save(); break;
     case SDL_SCANCODE_F9: fe_state_load(); break;
-    case SDL_SCANCODE_F12: {
-        char r[1100];
-        snprintf(r, sizeof r, "%sscreenshot_%03d.bmp", pref_dir, (*screenshots)++);
-        if (save_bmp(r) == 0) fe_notify(T("Screenshot: %s"), r);
-        break;
-    }
     default: break;
     }
 }
@@ -757,6 +778,7 @@ static void on_button(const SDL_GamepadButtonEvent *e)
     SDL_GamepadButton b = (SDL_GamepadButton)e->button;
     if (menu_capturing()) { menu_capture_button(b); return; }
     if (sounds_editing()) return;
+    if (b == SDL_GAMEPAD_BUTTON_MISC1) { screenshot(); return; }   /* Share / Capture */
     SDL_Gamepad *g = SDL_GetGamepadFromID(e->which);
     int combo = g && ((b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
                       (b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)));
@@ -999,7 +1021,7 @@ int window_run(const Options *o)
     char test_png[1024] = "";
     int test_menu = 0, test_settings = 0, test_extras = -1, test_sounds = 0, test_play = 0, test_rename = 0;
     int test_start_item = -1, test_results = 0, test_video = 0, test_arcade_run = 0, test_mission = 0;
-    int test_mouse = 0, test_bossbar = 0, test_rush_run = 0;
+    int test_mouse = 0, test_bossbar = 0, test_rush_run = 0, test_shot = 0;
     if (getenv("PD_WINDOW_TEST")) {
         char extra[16] = "";
         sscanf(getenv("PD_WINDOW_TEST"), "%ld,%1023[^,],%15s", &test_frame_count, test_png, extra);
@@ -1019,6 +1041,7 @@ int window_run(const Options *o)
         if (!strcmp(extra, "system")) test_start_item = 4;
         /* the health bar: the followed enemies count as hit (with PD_LOAD_STATE in a boss fight) */
         test_bossbar = !strcmp(extra, "bossbar");
+        test_shot = !strcmp(extra, "screenshot");
         /* the mouse: a move and a click on the start screen's "Game modes" (second option
            without a saved game), then a click on the Arcade card's up arrow (continues 3 -> 5) */
         test_mouse = !strcmp(extra, "mouse");
@@ -1039,7 +1062,7 @@ int window_run(const Options *o)
     resume_writes = !test_frame_count || getenv("PD_PREF");
     resume_next = ng.frames + RESUME_EVERY;
 
-    int paused = 0, screenshots = 0, unfocused = 0, cursor_shown = 1;
+    int paused = 0, unfocused = 0, cursor_shown = 1;
     Uint64 mouse_seen = SDL_GetTicksNS();
     Uint64 next = SDL_GetTicksNS(), previous = next, accumulated = 0, start = next;
     float hz = monitor_rate();
@@ -1073,6 +1096,7 @@ int window_run(const Options *o)
         }
         if (test_frame_count && test_results && frames_shown == test_frame_count - 1) menu_arcade_results();
         if (test_frame_count && test_bossbar && frames_shown == test_frame_count / 2) bossbar_test_engage();
+        if (test_frame_count && test_shot && frames_shown == test_frame_count - 4) screenshot();
         if (test_frame_count && test_mouse && (frames_shown == test_frame_count - 4 || frames_shown == test_frame_count - 2)) {
             int ww, wh;
             SDL_GetWindowSize(window, &ww, &wh);
@@ -1146,7 +1170,7 @@ int window_run(const Options *o)
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_EVENT_QUIT: quit = 1; break;
-            case SDL_EVENT_KEY_DOWN: on_key(&e.key, &paused, &screenshots); break;
+            case SDL_EVENT_KEY_DOWN: on_key(&e.key, &paused); break;
             case SDL_EVENT_TEXT_INPUT: sounds_text(e.text.text); break;
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN: latch_button(&e.gbutton); on_button(&e.gbutton); break;
             case SDL_EVENT_GAMEPAD_ADDED: pad_added(e.gdevice.which); break;
