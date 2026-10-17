@@ -124,7 +124,8 @@ static void fill(SDL_Renderer *r, float x, float y, float w, float h, uint32_t c
     SDL_RenderFillRect(r, &f);
 }
 
-/* The frame's yellow stripes: slanted, about one frame height wide, one every 2.3 heights. */
+/* The frame's yellow stripes, across the bar: slanted, about one bar width wide, one every 2.3
+   widths (the sprite turned upright). */
 static void stripes(SDL_Renderer *r, float x, float y, float w, float h, float alpha)
 {
     SDL_Rect old;
@@ -133,11 +134,11 @@ static void stripes(SDL_Renderer *r, float x, float y, float w, float h, float a
     SDL_Rect clip = {(int)SDL_ceilf(x), (int)SDL_ceilf(y), (int)(x + w) - (int)SDL_ceilf(x), (int)(y + h) - (int)SDL_ceilf(y)};
     SDL_SetRenderClipRect(r, &clip);
     SDL_FColor c = {1.0f, 188 / 255.0f, 61 / 255.0f, alpha};
-    float period = 2.32f * h, band = 0.95f * h, slant = 0.65f * h;
-    for (float sx = x + 0.4f * h - period; sx < x + w; sx += period) {
+    float period = 2.32f * w, band = 0.95f * w, slant = 0.65f * w;
+    for (float sy = y + 0.4f * w - period; sy < y + h; sy += period) {
         SDL_Vertex v[4] = {
-            {{sx, y}, c, {0, 0}}, {{sx + band, y}, c, {0, 0}},
-            {{sx + band + slant, y + h}, c, {0, 0}}, {{sx + slant, y + h}, c, {0, 0}},
+            {{x, sy}, c, {0, 0}}, {{x, sy + band}, c, {0, 0}},
+            {{x + w, sy + band + slant}, c, {0, 0}}, {{x + w, sy + slant}, c, {0, 0}},
         };
         static const int idx[6] = {0, 1, 2, 0, 2, 3};
         SDL_RenderGeometry(r, NULL, v, 4, idx, 6);
@@ -156,37 +157,39 @@ void bossbar_draw(SDL_Renderer *r, SDL_FRect game)
     if (trail < shown) trail = shown;
     else trail -= SDL_max(0.002f, (trail - shown) * 0.05f);   /* the damage trail catches up slowly */
     if (trail < shown) trail = shown;
-    /* the sprite (a friend of the user's design, drawn from its measures): a hazard-stripe frame,
-       57 sprite pixels tall, with a glossy red fill inset; in game pixels (320 x 224), scaled */
+    /* the sprite (a friend of the user's design, drawn from its measures) turned upright, at the
+       right edge under player 2's score: a hazard-stripe frame 57 sprite pixels wide with a glossy
+       red fill inset that empties from the top; in game pixels (320 x 224), scaled */
     float s = game.h / 224.0f;
-    float w = 192 * s, h = 14.4f * s, x = game.x + (game.w - w) / 2, y = game.y + game.h - 30 * s;
-    float u = h / 57;                                    /* one sprite pixel */
+    float w = 9 * s, h = 132 * s, x = game.x + game.w - w - 5 * s, y = game.y + 50 * s;
+    float u = w / 57;                                    /* one sprite pixel */
     float alpha = e[k].gone ? SDL_max(0.0f, 1.0f - (float)e[k].gone / LINGER) : 1.0f;
     int a = (int)(alpha * 255);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     fill(r, x, y, w, h, 0x1A1A1F, a);
     stripes(r, x, y, w, h, alpha);
-    /* the fill: 8 / 5 sprite pixels in from the left / right, 5 / 7 from the top / bottom */
-    float fx = x + 8 * u, fy = y + 5 * u, fw = w - 13 * u, fh = h - 12 * u;
-    fill(r, fx + fw * shown, fy, fw * (1 - shown), fh, 0x000000, (int)(alpha * 150));   /* life lost */
-    fill(r, fx + fw * shown, fy, fw * (trail - shown), fh, 0xFFC8BE, (int)(alpha * 215)); /* damage just taken */
-    /* the red's bands, top to bottom (46 rows in the sprite) */
+    /* the fill: 5 / 7 sprite pixels in from the left / right, 5 / 8 from the top / bottom */
+    float fx = x + 5 * u, fy = y + 5 * u, fw = w - 12 * u, fh = h - 13 * u;
+    float lost = fh * (1 - shown), taken = fh * (trail - shown);
+    fill(r, fx, fy, fw, lost, 0x000000, (int)(alpha * 150));                   /* life lost */
+    fill(r, fx, fy + lost - taken, fw, taken, 0xFFC8BE, (int)(alpha * 215));  /* damage just taken */
+    /* the red's bands, left to right (46 in the sprite: its top to bottom) */
     static const struct { int rows; uint32_t c; } band[] = {
         {1, 0xFF6E62}, {5, 0xFF5D50}, {2, 0xFF220E}, {16, 0xFF0000}, {4, 0xE10000},
         {2, 0xB10001}, {4, 0x890017}, {2, 0x76071E}, {10, 0x710920},
     };
-    float by = fy;
+    float bx = fx;
     for (size_t i = 0; i < sizeof band / sizeof band[0]; i++) {
-        float bh = fh * band[i].rows / 46;
-        fill(r, fx, by, fw * shown, bh, band[i].c, a);
-        by += bh;
+        float bw = fw * band[i].rows / 46;
+        fill(r, bx, fy + lost, bw, fh - lost, band[i].c, a);
+        bx += bw;
     }
-    /* the boss's name centered over the bar, in the menu fonts at the output's pixel size */
+    /* the boss's name over the bar, right-aligned with it, in the menu fonts at the output's size */
     const char *label = e[k].boss->name ? e[k].boss->name : T("BOSS");
-    float size = 9 * s;
+    float size = 8 * s;
     SDL_Color c = {0xFF, 0xBC, 0x3D, (Uint8)a};            /* the stripes' yellow */
     SDL_Color shadow = {0, 0, 0, (Uint8)(alpha * 200)};
-    float cx = x + w / 2, ty = y - 6 * s;
-    ui_text_centered(r, UI_STENCIL, size, 0.5f * s, cx + 0.6f * s, ty + 0.6f * s, shadow, label);
-    ui_text_centered(r, UI_STENCIL, size, 0.5f * s, cx, ty, c, label);
+    float right = x + w, ty = y - 6 * s;
+    ui_text_right(r, UI_STENCIL, size, 0.4f * s, right + 0.6f * s, ty + 0.6f * s, shadow, label);
+    ui_text_right(r, UI_STENCIL, size, 0.4f * s, right, ty, c, label);
 }
