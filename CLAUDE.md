@@ -101,7 +101,7 @@ analysis\phase0\probe` (once, learns the maps), then `python tools/extract_roms.
 | 3. Analysis and recompilation | **Closed** (2026-10-14). See `docs/PHASE3_RECOMP.md`. `ctest`: 30/30 (interpreter-only 26/26). |
 | 4. Profile and frontend | **Closed** (2026-10-15). See `docs/PHASE4_PROFILE.md`. `ctest`: 59/59 (interpreter-only 55/55). |
 | 5. Universal loader (GOG / Steam / MAME set) | **Closed** (2026-10-15). See `docs/PHASE5_LOADER.md`. `ctest`: 64/64 (interpreter-only 60/60). |
-| 6. Publishing on GitHub (`AlmazProud/metal-slug-3-recomp`) | **In progress.** Stage 1 (README, version 1.0.0) closed; next: 2 audits, 3 packaging and CI, 4 publishing (each step with the user's explicit OK). The Rootmars divergence is released as a known difference (README). |
+| 6. Publishing on GitHub (`AlmazProud/metal-slug-3-recomp`) | **In progress.** See `docs/PHASE6_RELEASE.md`. Stages 1 (README, version 1.0.0), 2 (audits: clean; the CMC42 key tables kept as an exception by the user's decision) and 3 (release zip, CI, clean clone) closed; stage 4 (publishing) step by step with the user's explicit OK. The Rootmars divergence is released as a known difference (README). |
 
 ### Phase 3: result
 
@@ -268,8 +268,7 @@ Details in `docs/ROM_MAP.md`.
       and there the game's time-sliced work ends up one step apart: RAM differs from VBlank 2804,
       18 of 8996 images. Not the CPU's cycles (identical). Study and tools: `docs/BOSS_RUSH.md`,
       `analysis\boss_rush\stage1`. Fixing it means modelling MAME's scheduler slices.
-- [ ] Release tooling: `tools/package_release.py` texts and the GitHub Actions workflow (not
-      imported yet).
+- [x] Release tooling: `tools/package_release.py` and the GitHub Actions workflow (Phase 6).
 - [x] Sound menu: Metal Slug 3's driver modes are 00/10/11 (Phase 4).
 - [x] Compact description of the NEO-SMA program and CMC42 sprite encryption (Phase 5:
       `tools/learn_cmc.py`, `src/games/mslug3/crypt.c`); MAME sets load.
