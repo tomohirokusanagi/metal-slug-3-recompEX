@@ -11,8 +11,13 @@ enum {
     ACT_COUNT
 };
 
-/* Gamepad inputs: an SDL_GamepadButton, or a trigger taken as a button; PAD_NONE = unbound. */
-enum { PAD_NONE = -1, PAD_LT = SDL_GAMEPAD_BUTTON_COUNT, PAD_RT, PAD_INPUTS };
+/* Gamepad inputs: an SDL_GamepadButton, or a trigger or a stick direction taken as a button
+   (past half way); PAD_NONE = unbound. Arcade sticks often report their lever as a stick. */
+enum {
+    PAD_NONE = -1, PAD_LT = SDL_GAMEPAD_BUTTON_COUNT, PAD_RT,
+    PAD_LS_UP, PAD_LS_DOWN, PAD_LS_LEFT, PAD_LS_RIGHT, PAD_RS_UP, PAD_RS_DOWN, PAD_RS_LEFT, PAD_RS_RIGHT,
+    PAD_INPUTS
+};
 
 /* The port's shortcuts, common to both players: a key and a gamepad input each. */
 enum {
@@ -62,6 +67,7 @@ typedef struct {
     /* shortcuts */
     SDL_Scancode hk_key[HK_COUNT];
     int hk_pad[HK_COUNT];                /* PAD_* */
+    char pad_guid[2][40];                /* the gamepad each player uses (SDL GUID); "" = in connection order */
 } Config;
 
 extern const char *const ACTION_KEY[ACT_COUNT];   /* file keys: "up", "a"... */

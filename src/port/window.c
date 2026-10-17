@@ -169,10 +169,17 @@ void fe_state_load(void)
 /* ------------------------------------------------------------------ inputs */
 SDL_Gamepad *fe_gamepad(int p) { return pads[p & 1] ? pads[p & 1] : pads[!(p & 1)]; }
 
-/* A gamepad input (PAD_*) held: a button, or a trigger pressed past half way. */
+/* A gamepad input (PAD_*) held: a button, or a trigger or a stick direction past half way. */
 static int pad_down(SDL_Gamepad *g, int in)
 {
     if (!g || in == PAD_NONE) return 0;
+    if (in >= PAD_LS_UP && in <= PAD_RS_RIGHT) {
+        int k = in - PAD_LS_UP;                     /* up, down, left, right; left stick, right stick */
+        static const SDL_GamepadAxis AX[4] = {SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_LEFTX,
+                                               SDL_GAMEPAD_AXIS_RIGHTY, SDL_GAMEPAD_AXIS_RIGHTX};
+        int v = SDL_GetGamepadAxis(g, AX[k / 2]);
+        return k & 1 ? v > 16000 : v < -16000;
+    }
     if (in == PAD_LT) return SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000;
     if (in == PAD_RT) return SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
     return SDL_GetGamepadButton(g, (SDL_GamepadButton)in);
@@ -240,14 +247,66 @@ static void read_inputs(void)
     if (test_frames > 0) test_frames--;
 }
 
+static void guid_of(SDL_JoystickID id, char *b, int n)
+{
+    SDL_GUIDToString(SDL_GetGamepadGUIDForID(id), b, n);
+}
+
+/* A gamepad connected: the player it is remembered for (cfg.pad_guid), else the first player
+   without one. A player's remembered gamepad takes their slot back from another one. */
 static void pad_added(SDL_JoystickID id)
 {
     for (int j = 0; j < 2; j++)
-        if (!pads[j]) {
-            pads[j] = SDL_OpenGamepad(id);
-            if (pads[j]) fe_notify(T("Gamepad %d: %s"), j + 1, SDL_GetGamepadName(pads[j]));
-            return;
+        if (pads[j] && SDL_GetGamepadID(pads[j]) == id) return;
+    char guid[40];
+    guid_of(id, guid, sizeof guid);
+    int slot = -1;
+    for (int j = 0; j < 2 && slot < 0; j++)
+        if (cfg.pad_guid[j][0] && !strcmp(cfg.pad_guid[j], guid)) {
+            if (pads[j]) {
+                char other[40];
+                guid_of(SDL_GetGamepadID(pads[j]), other, sizeof other);
+                if (!strcmp(other, guid)) continue;            /* the same model already there */
+                if (!pads[!j]) pads[!j] = pads[j];             /* the one there moves to the free slot */
+                else SDL_CloseGamepad(pads[j]);
+                pads[j] = NULL;
+            }
+            slot = j;
         }
+    for (int j = 0; j < 2 && slot < 0; j++)
+        if (!pads[j]) slot = j;
+    if (slot < 0) return;
+    pads[slot] = SDL_OpenGamepad(id);
+    if (pads[slot]) fe_notify(T("Gamepad %d: %s"), slot + 1, SDL_GetGamepadName(pads[slot]));
+}
+
+SDL_Gamepad *fe_player_gamepad(int p) { return pads[p & 1]; }
+
+void fe_cycle_gamepad(int p, int d)
+{
+    int n = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&n);
+    if (!ids || n == 0) { SDL_free(ids); fe_notify(T("No gamepad connected")); return; }
+    int cur = -1;
+    for (int i = 0; i < n; i++)
+        if (pads[p] && SDL_GetGamepadID(pads[p]) == ids[i]) cur = i;
+    SDL_JoystickID id = ids[cur < 0 ? (d > 0 ? 0 : n - 1) : ((cur + d) % n + n) % n];
+    SDL_free(ids);
+    if (pads[p] && SDL_GetGamepadID(pads[p]) == id) return;
+    SDL_Gamepad *g = NULL;
+    if (pads[!p] && SDL_GetGamepadID(pads[!p]) == id) {        /* the other player's: they swap */
+        g = pads[!p];
+        pads[!p] = pads[p];
+        if (pads[!p]) guid_of(SDL_GetGamepadID(pads[!p]), cfg.pad_guid[!p], sizeof cfg.pad_guid[!p]);
+    } else {
+        if (pads[p]) SDL_CloseGamepad(pads[p]);
+        g = SDL_OpenGamepad(id);
+    }
+    pads[p] = g;
+    if (g) {
+        guid_of(id, cfg.pad_guid[p], sizeof cfg.pad_guid[p]);
+        fe_notify(T("Gamepad %d: %s"), p + 1, SDL_GetGamepadName(g));
+    }
 }
 
 static void pad_removed(SDL_JoystickID id)
@@ -852,7 +911,8 @@ static void on_pad(SDL_JoystickID which, int in, int *paused)
     SDL_Gamepad *g = SDL_GetGamepadFromID(which);
     int combo = g && ((in == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
                       (in == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)));
-    int nav = in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT ? nav_button((SDL_GamepadButton)in) : -1;
+    int nav = in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT ? nav_button((SDL_GamepadButton)in)
+            : in >= PAD_LS_UP && in <= PAD_LS_RIGHT ? in - PAD_LS_UP : -1;     /* the left stick (a lever) too */
     menu_set_gamepad(1);
     if (sounds_open()) { if (nav >= 0) sounds_navigate(nav); return; }
     if (menu_open()) {
@@ -864,20 +924,34 @@ static void on_pad(SDL_JoystickID which, int in, int *paused)
     else if (h >= 0) hotkey(h, paused);
 }
 
-/* The triggers as buttons: a press when one goes past half way, released under a quarter. */
-static void on_trigger(const SDL_GamepadAxisEvent *e, int *paused)
+/* The triggers and the sticks' directions as buttons: a press when one goes past half way,
+   released under a quarter. */
+static void on_axis(const SDL_GamepadAxisEvent *e, int *paused)
 {
-    static uint8_t down[2][2];
-    if (e->axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e->axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return;
-    int t = e->axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    static uint8_t down[2][PAD_INPUTS - PAD_LT];
+    int in[2] = {PAD_NONE, PAD_NONE};                   /* [negative, positive] */
+    switch (e->axis) {
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: in[1] = PAD_LT; break;
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: in[1] = PAD_RT; break;
+    case SDL_GAMEPAD_AXIS_LEFTX: in[0] = PAD_LS_LEFT; in[1] = PAD_LS_RIGHT; break;
+    case SDL_GAMEPAD_AXIS_LEFTY: in[0] = PAD_LS_UP; in[1] = PAD_LS_DOWN; break;
+    case SDL_GAMEPAD_AXIS_RIGHTX: in[0] = PAD_RS_LEFT; in[1] = PAD_RS_RIGHT; break;
+    case SDL_GAMEPAD_AXIS_RIGHTY: in[0] = PAD_RS_UP; in[1] = PAD_RS_DOWN; break;
+    default: return;
+    }
     for (int j = 0; j < 2; j++) {
         if (!pads[j] || SDL_GetGamepadID(pads[j]) != e->which) continue;
-        if (!down[j][t] && e->value > 16000) {
-            down[j][t] = 1;
-            latch_pad(e->which, t ? PAD_RT : PAD_LT);
-            on_pad(e->which, t ? PAD_RT : PAD_LT, paused);
-        } else if (down[j][t] && e->value < 8000) {
-            down[j][t] = 0;
+        for (int s = 0; s < 2; s++) {
+            if (in[s] == PAD_NONE) continue;
+            int v = s ? e->value : -(int)e->value;
+            uint8_t *d = &down[j][in[s] - PAD_LT];
+            if (!*d && v > 16000) {
+                *d = 1;
+                latch_pad(e->which, in[s]);
+                on_pad(e->which, in[s], paused);
+            } else if (*d && v < 8000) {
+                *d = 0;
+            }
         }
     }
 }
@@ -1156,12 +1230,15 @@ int window_run(const Options *o)
            row waiting for its new key or button; kbscroll: the list scrolled to the shortcuts */
         if (!strcmp(extra, "keyboard") || !strcmp(extra, "kbcapture")) test_tab = 3;
         if (!strcmp(extra, "gamepad") || !strcmp(extra, "padcapture")) test_tab = 4;
-        if (!strcmp(extra, "kbscroll")) { test_tab = 3; test_rows = 18; }
+        if (!strcmp(extra, "kbscroll")) { test_tab = 3; test_rows = 19; }
         if (!strcmp(extra, "gametab")) { test_tab = 2; test_rows = 3; }    /* Settings > Game, Run-ahead */
         test_capture = !strcmp(extra, "kbcapture") || !strcmp(extra, "padcapture");
         /* kbswap: on the keyboard tab, "Down" gets Z (A, fire): the two swap (the ini says) */
         if (!strcmp(extra, "kbswap")) test_tab = 3, test_capture = 2;
-        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = 2; }
+        /* padstick: on the gamepad tab, "Up" gets the left stick pushed up (a lever: the first
+           gamepad connected must be there) */
+        if (!strcmp(extra, "padstick")) test_tab = 4, test_rows = 3, test_capture = 3;
+        if (test_tab) { test_menu = test_settings = 1; if (!test_rows) test_rows = test_tab == 4 ? 4 : 3; }
     }
     long frames_shown = 0;
     if (test_frame_count) { no_wait = 1; fe_apply_video(); }
@@ -1190,6 +1267,14 @@ int window_run(const Options *o)
                     k.key.down = true;
                     k.key.scancode = SDL_SCANCODE_Z;
                     SDL_PushEvent(&k);
+                }
+                if (test_capture == 3 && pads[0]) {
+                    SDL_Event a = {0};
+                    a.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+                    a.gaxis.which = SDL_GetGamepadID(pads[0]);
+                    a.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTY;
+                    a.gaxis.value = -30000;
+                    SDL_PushEvent(&a);
                 }
             }
             if (test_extras >= 0) {                  /* Extras (Music and sounds, Cheats, Debug...) */
@@ -1300,7 +1385,7 @@ int window_run(const Options *o)
                 latch_pad(e.gbutton.which, e.gbutton.button);
                 on_pad(e.gbutton.which, e.gbutton.button, &paused);
                 break;
-            case SDL_EVENT_GAMEPAD_AXIS_MOTION: on_trigger(&e.gaxis, &paused); break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION: on_axis(&e.gaxis, &paused); break;
             case SDL_EVENT_GAMEPAD_ADDED: pad_added(e.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: pad_removed(e.gdevice.which); break;
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: cfg.fullscreen = 1; hz = monitor_rate(); break;

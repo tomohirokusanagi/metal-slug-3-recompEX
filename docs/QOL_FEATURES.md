@@ -81,7 +81,20 @@ going through the whole list, with a picture of the device.
   cyan, the other player's keys in faint amber; on the gamepad each bound button has a callout
   with its action. The selected row's key or button blinks, and its name and binding are shown
   under the picture with a legend of the colors.
-- **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `kbcapture`
+- **Gamepads, after the user's arcade stick** (a Mayflash F300 in XInput mode, whose lever is the
+  left stick, could not be bound):
+  - the eight stick directions (left and right stick) are inputs too (`PAD_LS_UP`...
+    `PAD_RS_RIGHT`, `leftstick_up`... in the ini), bound like buttons, and the left stick moves
+    through the menus as the D-pad does;
+  - "Gamepad" (second row of the Gamepad tab): which connected gamepad each player uses, cycled
+    with left / right; taking the other player's swaps them. Remembered by the gamepad's SDL GUID
+    (`device=` in `[gamepad1]` / `[gamepad2]`): when it connects it takes that player's slot back.
+    Before, the first gamepad connected was always player 1;
+  - "Restore defaults" moved up (third row) and asks for a second press within 3 s.
+  - On the gamepad picture the callouts go top to bottom by their part's height (fewer crossing
+    lines); bound stick directions show as arrows around the sticks.
+- **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `padstick` (the
+  left stick pushed up while "Up" waits: it gets `leftstick_up`), `padcapture`, `kbcapture`
   (a row waiting for its key), `kbscroll` (the list scrolled to the shortcuts), `kbswap` ("Down"
   gets Z, the fire key: they swap, as the ini then says), `hotkeys` (next slot and quick save
   through their shortcuts).

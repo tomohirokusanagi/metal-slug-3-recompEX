@@ -47,6 +47,9 @@ void fe_rush_result(int *defeated, int *total, int *cleared);
 void fe_mission_start(int m);
 /* The gamepad of player `p` (0 / 1), else the other one, else NULL (the menu's button names). */
 SDL_Gamepad *fe_gamepad(int p);
+SDL_Gamepad *fe_player_gamepad(int p);     /* player p's own, or NULL */
+/* Player p gets the next (d = 1) or previous connected gamepad, remembered (cfg.pad_guid). */
+void fe_cycle_gamepad(int p, int d);
 /* Window size: s x 224 lines; the largest that fits the monitor. */
 void fe_window_size(int s);
 int fe_max_window_scale(void);

@@ -41,8 +41,14 @@ const char *const HOTKEY_LABEL[HK_COUNT] = {
     "Screenshot", "Fullscreen", "Debug panel", "Service button", "Developer menu",
 };
 
+static const char *const STICK_NAME[8] = {
+    "leftstick_up", "leftstick_down", "leftstick_left", "leftstick_right",
+    "rightstick_up", "rightstick_down", "rightstick_left", "rightstick_right",
+};
+
 const char *pad_input_name(int in)
 {
+    if (in >= PAD_LS_UP && in <= PAD_RS_RIGHT) return STICK_NAME[in - PAD_LS_UP];
     if (in == PAD_LT) return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
     if (in == PAD_RT) return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
     if (in < 0 || in >= SDL_GAMEPAD_BUTTON_COUNT) return NULL;
@@ -52,6 +58,8 @@ const char *pad_input_name(int in)
 int pad_input_from_name(const char *s)
 {
     if (!*s) return PAD_NONE;
+    for (int i = 0; i < 8; i++)
+        if (!SDL_strcasecmp(s, STICK_NAME[i])) return PAD_LS_UP + i;
     SDL_GamepadAxis ax = SDL_GetGamepadAxisFromString(s);
     if (ax == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return PAD_LT;
     if (ax == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return PAD_RT;
@@ -220,6 +228,7 @@ int config_load(Config *c, const char *path)
         } else if ((j = player_section(section, "gamepad")) >= 0 || (j = player_section(section, "mando")) >= 0) {
             int a = lookup(ACTION_KEY, ACTION_KEY_OLD, ACT_COUNT, k, -1);
             if (a >= 0) c->button[j][a] = pad_input_from_name(v);
+            else if (!strcmp(k, "device")) snprintf(c->pad_guid[j], sizeof c->pad_guid[j], "%s", v);
         } else if (!strcmp(section, "shortcuts")) {
             int h = lookup(HOTKEY_KEY, NULL, HK_COUNT, k, -1);
             if (h >= 0) c->hk_key[h] = *v ? SDL_GetScancodeFromName(v) : SDL_SCANCODE_UNKNOWN;
@@ -277,7 +286,8 @@ int config_save(const Config *c, const char *path)
         for (int a = 0; a < ACT_COUNT; a++)
             fprintf(f, "%s=%s\n", ACTION_KEY[a],
                     c->key[j][a] != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(c->key[j][a]) : "");
-        fprintf(f, "\n[gamepad%d]\n", j + 1);
+        fprintf(f, "\n[gamepad%d]\n; device: the gamepad this player uses (empty: in connection order)\ndevice=%s\n",
+                j + 1, c->pad_guid[j]);
         for (int a = 0; a < ACT_COUNT; a++) {
             const char *n = pad_input_name(c->button[j][a]);
             fprintf(f, "%s=%s\n", ACTION_KEY[a], n ? n : "");

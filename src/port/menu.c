@@ -52,7 +52,7 @@ enum {
     OP_VOLUME, OP_RUMBLE,
     OP_TURBO, OP_BLOOD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED, OP_START_SCREEN,
     /* controls (Settings > Keyboard / Gamepad): the player, the game's actions, the shortcuts */
-    OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT, OP_BIND_ACT_LAST = OP_BIND_ACT + ACT_COUNT - 1,
+    OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_HEAD_GAME, OP_BIND_ACT, OP_BIND_ACT_LAST = OP_BIND_ACT + ACT_COUNT - 1,
     OP_BIND_HEAD_HK, OP_BIND_HK, OP_BIND_HK_LAST = OP_BIND_HK + HK_COUNT - 1, OP_BIND_RESET,
     /* extras */
     OP_DEBUG, OP_SERVICE, OP_RESET, OP_CHEATS, OP_DEBUG_PAGE,
@@ -86,8 +86,8 @@ PAGE(P_VIDEO, L_LIST, 1, "VIDEO", OP_FULLSCREEN, OP_WINDOW_SIZE, OP_ASPECT, OP_C
      OP_VSYNC);
 PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_RUNAHEAD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
-PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
-PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11, OP_BIND_RESET);
+PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
+PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
 PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
 PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
@@ -212,6 +212,7 @@ static const char *label_en(int op)
     case OP_AUTO_SPEED: return "Autofire speed";
     case OP_START_SCREEN: return "Start screen";
     case OP_BIND_PLAYER: return "Player";
+    case OP_BIND_DEVICE: return "Gamepad";
     case OP_BIND_HEAD_GAME: return "Game controls";
     case OP_BIND_HEAD_HK: return "Shortcuts";
     case OP_BIND_RESET: return "Restore defaults";
@@ -349,6 +350,14 @@ static const char *pad_label(int in)
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return T("D-pad right");
     case SDL_GAMEPAD_BUTTON_MISC1: return ps ? "Mute" : nin ? "Capture" : "Share";
     case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Touchpad";
+    case PAD_LS_UP: return T("Left stick up");
+    case PAD_LS_DOWN: return T("Left stick down");
+    case PAD_LS_LEFT: return T("Left stick left");
+    case PAD_LS_RIGHT: return T("Left stick right");
+    case PAD_RS_UP: return T("Right stick up");
+    case PAD_RS_DOWN: return T("Right stick down");
+    case PAD_RS_LEFT: return T("Right stick left");
+    case PAD_RS_RIGHT: return T("Right stick right");
     case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "P1";
     case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "P2";
     case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "P3";
@@ -548,6 +557,12 @@ static void value(int op, char *b, size_t n)
         break;
     case OP_DEVMODE: snprintf(b, n, "%s", T(cfg.devmode ? "Yes" : "No")); break;
     case OP_BIND_PLAYER: snprintf(b, n, "%d", bind_player + 1); break;
+    case OP_BIND_DEVICE: {
+        SDL_Gamepad *g = fe_player_gamepad(bind_player);
+        const char *name = g ? SDL_GetGamepadName(g) : NULL;
+        snprintf(b, n, "%.30s", name ? name : T("None"));
+        break;
+    }
     default:
         if (op >= OP_REC_M1 && op <= OP_REC_LAST) {
             int k = op - OP_REC_M1 + 1;
@@ -589,6 +604,7 @@ static const char *help_en(int op)
     case OP_AUTO1: case OP_AUTO2: return "Own button: B / G on the keyboard, RB on the gamepad";
     case OP_AUTO_SPEED: return "Shots per second of the autofire";
     case OP_BIND_PLAYER: return "The game controls of player 1 or 2; the shortcuts are shared by both";
+    case OP_BIND_DEVICE: return "Which of the connected gamepads this player uses; remembered for next time";
     case OP_BIND_RESET:
         return on_gamepad_tab() ? "The default buttons of this tab, for both players"
                                 : "The default keys of this tab, for both players";
@@ -670,6 +686,7 @@ static int available(int op)
     case OP_RESUME: return fe_resume_available();
     case OP_MISSIONS: return progress_supported();
     case OP_WINDOW_SIZE: return !cfg.fullscreen;
+    case OP_BIND_DEVICE: return on_gamepad_tab();
     case OP_FILTER: case OP_SCANLINES: return !cfg.crt;        /* the CRT effect sets its own */
     case OP_BOSS_BAR: return bossbar_supported();
     case OP_RECORDS: case OP_RES_BEST: case OP_REC_ARCADE: case OP_REC_FURTHEST: return records_supported();
@@ -765,7 +782,14 @@ static void do_action(int op, int d)
     case OP_AUTO_SPEED: cfg.auto_speed = cycle(cfg.auto_speed, d ? d : 1, AUTO_SPEEDS); break;
     case OP_START_SCREEN: cfg.start_screen = !cfg.start_screen; break;
     case OP_BIND_PLAYER: bind_player = !bind_player; break;
-    case OP_BIND_RESET: if (!d) bind_defaults(); break;
+    case OP_BIND_DEVICE: fe_cycle_gamepad(bind_player, d ? d : 1); break;
+    case OP_BIND_RESET: {                              /* a second press within 3 s confirms */
+        static Uint64 armed;
+        if (d) break;
+        if (SDL_GetTicks() < armed) { bind_defaults(); armed = 0; }
+        else { armed = SDL_GetTicks() + 3000; fe_notify(T("Press again to restore the defaults")); }
+        break;
+    }
     case OP_DEBUG: debug_enable(!debug_enabled()); cfg.debug = debug_enabled(); break;
     case OP_CHEATS:
         if (d) break;
@@ -1403,6 +1427,8 @@ static const PadPart PAD_PARTS[] = {
     {SDL_GAMEPAD_BUTTON_START, 114, 54}, {SDL_GAMEPAD_BUTTON_NORTH, 148, 46}, {SDL_GAMEPAD_BUTTON_WEST, 136, 58},
     {SDL_GAMEPAD_BUTTON_EAST, 160, 58}, {SDL_GAMEPAD_BUTTON_SOUTH, 148, 70},
     {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 124, 92},
+    {PAD_LS_UP, 52, 44}, {PAD_LS_DOWN, 52, 72}, {PAD_LS_LEFT, 38, 58}, {PAD_LS_RIGHT, 66, 58},
+    {PAD_RS_UP, 124, 78}, {PAD_RS_DOWN, 124, 106}, {PAD_RS_LEFT, 110, 92}, {PAD_RS_RIGHT, 138, 92},
 };
 #define N_PAD_PARTS ((int)(sizeof PAD_PARTS / sizeof PAD_PARTS[0]))
 
@@ -1457,8 +1483,15 @@ static void draw_gamepad(float x, float y, float w, float h, int op)
     float span = SDL_max(130 * s + 20, 26.0f * SDL_max(n_side[0], n_side[1]));
     float step[2] = {span / SDL_max(1, n_side[0]), span / SDL_max(1, n_side[1])};
     ly[0] = ly[1] = y + (h - span) / 2;
+    /* each side's callouts top to bottom by their part's height, so the lines do not cross */
+    int order[N_PAD_PARTS], n_order = 0;
     for (int i = 0; i < N_PAD_PARTS; i++) {
-        const PadPart *pp = &PAD_PARTS[i];
+        int k = n_order++;
+        while (k > 0 && PAD_PARTS[order[k - 1]].y > PAD_PARTS[i].y) { order[k] = order[k - 1]; k--; }
+        order[k] = i;
+    }
+    for (int o = 0; o < n_order; o++) {
+        const PadPart *pp = &PAD_PARTS[order[o]];
         const char *name = NULL;
         int use = pad_use(pp->in, &name), side = pp->x >= 100;
         if (!use) continue;
@@ -1479,7 +1512,9 @@ static void draw_gamepad(float x, float y, float w, float h, int op)
         uint32_t c = use ? use_color(use) : C_DIM, ink = use ? C_GROUND : C_DIM;
         if (in == sel && blink) c = C_TEXT, ink = C_GROUND;
         float px = PX(pp->x), py = PY(pp->y);
-        if (in == PAD_LT || in == PAD_RT) {
+        if (in >= PAD_LS_UP && in <= PAD_RS_RIGHT) {          /* a stick's direction: only when bound */
+            if (use || in == sel) arrow(px, py, 7 * s, (int[]){1, 2, 3, 0}[(in - PAD_LS_UP) % 4], c);
+        } else if (in == PAD_LT || in == PAD_RT) {
             fill(px - 14 * s, py - 5 * s, 28 * s, 10 * s, c, use || in == sel ? 255 : 120);
             text_c(UI_BOLD, 7 * s, 0, px, py, use || in == sel ? C_GROUND : C_INSET, pad_label(in));
         } else if (in == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || in == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
