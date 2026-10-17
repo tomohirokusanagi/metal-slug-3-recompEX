@@ -1,8 +1,8 @@
 # Phase 6: publishing on GitHub
 
-**State:** stages 1-3 closed; stage 4 (publishing) waits for the user's explicit OK, step by step.
+**State:** closed (2026-10-17). Public repository and release v1.0.0, each step with the user's explicit OK.
 
-**Repository (to create):** https://github.com/AlmazProud/metal-slug-3-recomp
+**Repository:** https://github.com/AlmazProud/metal-slug-3-recomp (public, branch `main`)
 - **License:** MIT, for the port's code only (`LICENSE`, AlmazProud, as Metal Slug X's). The game
   belongs to SNK, as the README states.
 - **History:** kept whole (it starts with the import of the Metal Slug X port's code, MIT).
@@ -55,7 +55,11 @@ The method is Metal Slug X's Phase 10 (`C:\Projecto Decompile\repo\docs\PHASE10_
 
 ## Stage 4: publishing (each step with the user's OK)
 
-1. `gh auth login` (the user, once; the token stays in Windows' credential store).
-2. Create the public repository and push the full history.
-3. Check the CI run.
-4. Create release v1.0.0 with the zip.
+1. GitHub CLI was already signed in to the AlmazProud account (Metal Slug X's); no new login.
+2. `gh repo create AlmazProud/metal-slug-3-recomp --public --source . --push`: the full history,
+   `main` the same commit as the local one.
+3. CI: the first run (push of `da4aae3`) passed in under a minute with no warnings; the executable
+   built on GitHub says `metal-slug-3-recomp 1.0.0`.
+4. Release **v1.0.0**: https://github.com/AlmazProud/metal-slug-3-recomp/releases/tag/v1.0.0, with
+   `metal-slug-3-recomp-v1.0.0-win64.zip` (2 751 573 bytes, SHA-256 `b92a54f8…cac06`, rebuilt from
+   the last commit and audited clean just before; the uploaded file's digest matches).
