@@ -891,8 +891,13 @@ static void screenshot(void)
     else fe_notify(T("Could not save the screenshot"));
 }
 
+/* The gamepad was used last: the mouse cursor is hidden and the mouse does not move the menus'
+   selection until it really moves or a key is pressed (cfg.pad_hides_cursor). */
+static int pad_mode;
+
 static void on_key(const SDL_KeyboardEvent *e, int *paused)
 {
+    pad_mode = 0;
     SDL_Scancode sc = e->scancode;
     if (!e->repeat && !menu_capturing() && !sounds_editing()) latch_key(sc);
     if (menu_capturing()) {
@@ -918,6 +923,7 @@ static void on_key(const SDL_KeyboardEvent *e, int *paused)
 /* A gamepad input pressed: a button, or a trigger going past half way (PAD_LT / PAD_RT). */
 static void on_pad(SDL_JoystickID which, int in, int *paused)
 {
+    if (cfg.pad_hides_cursor) pad_mode = 1;
     if (menu_capturing()) { menu_capture_button(in); return; }
     if (sounds_editing()) return;
     int h = hk_of_pad(in);
@@ -1420,6 +1426,10 @@ int window_run(const Options *o)
                 break;
             /* Mouse: the menus (menu.c); in the sound menu only the wheel and going back. */
             case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_WHEEL:
+                /* after the gamepad, a tiny nudge (a desk's vibration) does not bring the mouse back */
+                if (pad_mode && e.type == SDL_EVENT_MOUSE_MOTION && SDL_fabsf(e.motion.xrel) + SDL_fabsf(e.motion.yrel) < 4)
+                    break;
+                pad_mode = 0;
                 mouse_seen = SDL_GetTicksNS();
                 if (menu_capturing() || sounds_editing()) break;
                 SDL_ConvertEventToRenderCoordinates(render, &e);
@@ -1437,9 +1447,10 @@ int window_run(const Options *o)
             default: break;
             }
         }
-        /* The cursor hides during the game after 2 s without moving the mouse. */
+        /* The cursor hides during the game after 2 s without moving the mouse, and while the gamepad
+           is in use (pad_mode). */
         {
-            int want = menu_open() || sounds_open() || SDL_GetTicksNS() - mouse_seen < 2000000000ULL;
+            int want = !pad_mode && (menu_open() || sounds_open() || SDL_GetTicksNS() - mouse_seen < 2000000000ULL);
             if (want != cursor_shown) {
                 if (want) SDL_ShowCursor();
                 else SDL_HideCursor();

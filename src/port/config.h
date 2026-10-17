@@ -72,6 +72,7 @@ typedef struct {
     int fast_boot;                       /* run the BIOS boot unseen, as fast as possible */
     int boss_bar;                        /* big enemies' health bar (bossbar.c) */
     int runahead;                        /* frames emulated ahead (runahead.c): 0 = off */
+    int pad_hides_cursor;                /* the gamepad hides the mouse cursor until the mouse or a key is used */
     /* controls: [player][action] */
     SDL_Scancode key[2][ACT_COUNT];
     int button[2][ACT_COUNT];            /* PAD_* */

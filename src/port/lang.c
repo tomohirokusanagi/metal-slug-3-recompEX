@@ -150,6 +150,8 @@ static const struct { const char *en, *es; } TABLE[] = {
     {"When you finish it, the game goes on with the next mission.", "Al terminarla, la partida sigue con la misión siguiente."},
     {"Select", "Seleccionar"},
     {"Change", "Cambiar"},
+    {"Gamepad hides the cursor", "El mando oculta el cursor"},
+    {"Using the gamepad hides the mouse cursor, and the mouse stops moving the selection, until you move the mouse or press a key", "Al usar el mando se oculta el cursor del ratón y el ratón deja de mover la selección, hasta que muevas el ratón o pulses una tecla"},
     {"Profile", "Perfil"},
     {"Four gamepad setups, each with its buttons and type. The one you choose with a gamepad connected loads by itself when that gamepad connects again", "Cuatro configuraciones de mando, cada una con sus botones y su tipo. La que elijas con un mando conectado se carga sola cuando ese mando se vuelva a conectar"},
     {"The default buttons of this player's profile and of the shortcuts", "Los botones predeterminados del perfil de este jugador y de los atajos"},

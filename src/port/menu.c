@@ -46,7 +46,7 @@ enum {
     /* records */
     OP_RECORDS, OP_REC_RUSH, OP_REC_RUSH_BOSSES, OP_REC_ARCADE, OP_REC_FURTHEST, OP_REC_M1, OP_REC_LAST = OP_REC_M1 + 7,
     OP_MISSION_1, OP_MISSION_LAST = OP_MISSION_1 + 7,
-    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR, OP_RUNAHEAD,
+    OP_INTEGER, OP_WINDOW_SIZE, OP_FOCUS_PAUSE, OP_FAST_BOOT, OP_BOSS_BAR, OP_RUNAHEAD, OP_PAD_CURSOR,
     /* settings */
     OP_LANGUAGE, OP_FULLSCREEN, OP_VSYNC, OP_ASPECT, OP_FILTER, OP_SCANLINES, OP_CRT,
     OP_VOLUME, OP_RUMBLE,
@@ -88,7 +88,7 @@ PAGE(P_AUDIO, L_LIST, 1, "AUDIO", OP_VOLUME, OP_RUMBLE);
 PAGE(P_GAME, L_LIST, 1, "GAME", OP_BOSS_BAR, OP_BLOOD, OP_TURBO, OP_RUNAHEAD, OP_AUTO1, OP_AUTO2, OP_AUTO_SPEED);
 PAGE(P_KEYBOARD, L_LIST, 1, "KEYBOARD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
 PAGE(P_GAMEPAD, L_LIST, 1, "GAMEPAD", OP_BIND_PLAYER, OP_BIND_DEVICE, OP_BIND_PROFILE, OP_BIND_STYLE, OP_BIND_RESET, OP_BIND_HEAD_GAME, OP_BIND_ACT + 0, OP_BIND_ACT + 1, OP_BIND_ACT + 2, OP_BIND_ACT + 3, OP_BIND_ACT + 4, OP_BIND_ACT + 5, OP_BIND_ACT + 6, OP_BIND_ACT + 7, OP_BIND_ACT + 8, OP_BIND_ACT + 9, OP_BIND_ACT + 10, OP_BIND_HEAD_HK, OP_BIND_HK + 0, OP_BIND_HK + 1, OP_BIND_HK + 2, OP_BIND_HK + 3, OP_BIND_HK + 4, OP_BIND_HK + 5, OP_BIND_HK + 6, OP_BIND_HK + 7, OP_BIND_HK + 8, OP_BIND_HK + 9, OP_BIND_HK + 10, OP_BIND_HK + 11);
-PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE);
+PAGE(P_SYSTEM, L_LIST, 1, "SYSTEM", OP_LANGUAGE, OP_START_SCREEN, OP_FAST_BOOT, OP_FOCUS_PAUSE, OP_PAD_CURSOR);
 PAGE(P_EXTRAS, L_LIST, 0, "EXTRAS", OP_SOUNDS, OP_RECORDS, OP_CHEATS, OP_DEBUG_PAGE, OP_SERVICE, OP_RESET);
 PAGE(P_CHEATS, L_LIST, 0, "CHEATS", OP_START_MISSION, OP_CHEAT_PLAYER, OP_GIVE_WEAPON, OP_VEHICLE, OP_MAX_BOMBS, OP_LIVES,
      OP_SOLDIER, OP_FORM, OP_INVINCIBLE, OP_INF_BOMBS, OP_INF_AMMO, OP_D_KILLS);
@@ -264,6 +264,7 @@ static const char *label_en(int op)
     case OP_FAST_BOOT: return "Fast boot";
     case OP_BOSS_BAR: return "Boss health bar";
     case OP_RUNAHEAD: return "Run-ahead";
+    case OP_PAD_CURSOR: return "Gamepad hides the cursor";
     case OP_RESET: return "Reset the machine";
     default: return "?";
     }
@@ -513,6 +514,7 @@ static void value(int op, char *b, size_t n)
     case OP_DEBUG: snprintf(b, n, "%s", T(debug_enabled() ? "Yes" : "No")); break;
     case OP_INTEGER: snprintf(b, n, "%s", T(cfg.integer_scale ? "Yes" : "No")); break;
     case OP_FOCUS_PAUSE: snprintf(b, n, "%s", T(cfg.focus_pause ? "Yes" : "No")); break;
+    case OP_PAD_CURSOR: snprintf(b, n, "%s", T(cfg.pad_hides_cursor ? "Yes" : "No")); break;
     case OP_FAST_BOOT: snprintf(b, n, "%s", T(cfg.fast_boot ? "Yes" : "No")); break;
     case OP_BOSS_BAR: snprintf(b, n, "%s", T(cfg.boss_bar ? "Yes" : "No")); break;
     case OP_RUNAHEAD:
@@ -665,6 +667,9 @@ static const char *help_en(int op)
     case OP_INTEGER: return "Sharpest pixels at any resolution (4K, 8K): black borders may appear";
     case OP_WINDOW_SIZE: return "Up to the largest that fits your monitor";
     case OP_FOCUS_PAUSE: return "The game pauses when you switch to another window";
+    case OP_PAD_CURSOR:
+        return "Using the gamepad hides the mouse cursor, and the mouse stops moving the selection, until you "
+               "move the mouse or press a key";
     case OP_FAST_BOOT: return "Skip the green boot screen: the boot runs unseen in an instant";
     case OP_BOSS_BAR: return "The life of the bosses, from their first hit (drawn over the game, the game is not changed)";
     case OP_RUNAHEAD:
@@ -783,6 +788,7 @@ static void do_action(int op, int d)
         break;
     case OP_INTEGER: cfg.integer_scale = !cfg.integer_scale; break;
     case OP_FOCUS_PAUSE: cfg.focus_pause = !cfg.focus_pause; break;
+    case OP_PAD_CURSOR: cfg.pad_hides_cursor = !cfg.pad_hides_cursor; break;
     case OP_FAST_BOOT: cfg.fast_boot = !cfg.fast_boot; break;
     case OP_BOSS_BAR: cfg.boss_bar = !cfg.boss_bar; break;
     case OP_RUNAHEAD: cfg.runahead = cycle(cfg.runahead, d ? d : 1, 3); break;

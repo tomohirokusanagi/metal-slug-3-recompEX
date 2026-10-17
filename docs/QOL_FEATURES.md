@@ -103,6 +103,9 @@ going through the whole list, with a picture of the device.
     player's mapping becomes profiles 1 and 2.
   - "Restore defaults" moved up (fifth row) and asks for a second press within 3 s; on the
     Gamepad tab it resets this player's profile and the gamepad shortcuts.
+  - "Gamepad hides the cursor" (Settings > System, on by default, `gamepad_hides_cursor`): a
+    gamepad button or stick hides the mouse cursor and the mouse stops moving the menus'
+    selection, until the mouse really moves (4 pixels or more) or a key is pressed.
   - On the gamepad picture the callouts go top to bottom by their part's height (fewer crossing
     lines); bound stick directions show as arrows around the sticks.
 - **Window checks** (`PD_WINDOW_TEST=30,file.png,<name>`): `keyboard`, `gamepad`, `padstick` (the
