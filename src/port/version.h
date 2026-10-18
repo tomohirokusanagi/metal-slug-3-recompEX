@@ -5,8 +5,8 @@
 #define VERSION_H
 
 #define PORT_VERSION_MAJOR 1
-#define PORT_VERSION_MINOR 1
+#define PORT_VERSION_MINOR 2
 #define PORT_VERSION_PATCH 0
-#define PORT_VERSION "1.1.0"
+#define PORT_VERSION "1.2.0"
 
 #endif
