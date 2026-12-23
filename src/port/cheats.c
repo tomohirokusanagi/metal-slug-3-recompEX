@@ -248,7 +248,7 @@ void cheats_frame(void)
         if (bonus_in && !bonus_was_in) bonus_wait = 90;
         if (!bonus_in) bonus_wait = -1;
         bonus_was_in = bonus_in;
-        if (bonus_wait > 0 && --bonus_wait == 0) cheats_give_weapon(0, BONUS_WEAPON[cheats_soldier(0) & 3]);
+        if (bonus_wait > 0 && --bonus_wait == 0) cheats_give_weapon(0, (cheats_soldier(0) == 0 && game_profile.mission_now && *ram8(game_profile.mission_now) >= 2) ? 12 : BONUS_WEAPON[cheats_soldier(0) & 3]);
     }    /* Resupply: after 30 s of continuous play, when player 1 holds a weapon that has a pickup and its
        ammo is under half of the weapon's starting ammo, that weapon's pickup appears in front of them
        (at most one every 30 s; the timer restarts when the player is out of the game). */
