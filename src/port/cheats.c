@@ -249,6 +249,23 @@ void cheats_frame(void)
         if (!bonus_in) bonus_wait = -1;
         bonus_was_in = bonus_in;
         if (bonus_wait > 0 && --bonus_wait == 0) cheats_give_weapon(0, BONUS_WEAPON[cheats_soldier(0) & 3]);
+    }    /* Resupply: after 30 s of continuous play, when player 1 holds a weapon that has a pickup and its
+       ammo is under half of the weapon's starting ammo, that weapon's pickup appears in front of them
+       (at most one every 30 s; the timer restarts when the player is out of the game). */
+    {
+        static int resupply_timer;
+        if (!cheats_in_game(0)) resupply_timer = 0;
+        else if (++resupply_timer >= 1800) {
+            resupply_timer = 1800;
+            int w = *ram8(field8(0, game_profile.table_weapon));
+            if (w >= 0 && w < (int)game_profile.weapons && game_profile.item_type &&
+                game_profile.weapon_items[w] && spawn_type < 0) {
+                uint32_t aa = field16(0, game_profile.table_ammo);
+                int ammo_now = ram8(aa)[0] << 8 | ram8(aa)[1];
+                int ammo_full = rom16(game_profile.rom_weapon_ammo + w * game_profile.rom_weapon_ammo_stride);
+                if (ammo_now < ammo_full / 2 && cheats_give_weapon(0, w)) resupply_timer = 0;
+            }
+        }
     }    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
         if (cheats_in_game(0)) spawn_now(spawn_type, spawn_param);
