@@ -238,7 +238,18 @@ void cheats_frame(void)
             cheats_start_section_once = -1;
         }
     }
-    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
+    /* Character bonus: a moment after player 1 appears in the game (new game, continue or respawn),
+       the soldier's own weapon pickup appears in front of them: Marco Iron Lizard, Eri Drop Shot,
+       Tarma Big Rocket Launcher, Fio Laser Shot (weapon numbers as in the cheats menu). */
+    {
+        static int bonus_was_in, bonus_wait = -1;
+        static const int BONUS_WEAPON[4] = {13, 14, 8, 6};
+        int bonus_in = cheats_in_game(0);
+        if (bonus_in && !bonus_was_in) bonus_wait = 90;
+        if (!bonus_in) bonus_wait = -1;
+        bonus_was_in = bonus_in;
+        if (bonus_wait > 0 && --bonus_wait == 0) cheats_give_weapon(0, BONUS_WEAPON[cheats_soldier(0) & 3]);
+    }    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
         if (cheats_in_game(0)) spawn_now(spawn_type, spawn_param);
         spawn_type = -1;

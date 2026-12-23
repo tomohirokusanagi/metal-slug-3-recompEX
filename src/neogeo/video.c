@@ -14,6 +14,8 @@
  * The graphics are read directly in DotEmu's unpacked format (4 bpp in rows,
  * low nibble = left pixel), bit-for-bit equivalent to the C ROMs (docs/ROM_MAP.md).
  */
+#include <time.h>
+#include <stdlib.h>
 #include "neogeo.h"
 
 #include <string.h>
@@ -66,6 +68,74 @@ static void build_levels(void)
         }
 }
 
+/* TEMP grade cycling: PD_CYCLE=<seconds between grades>  PD_FADE=<seconds of crossfade> */
+static int ng_grade_cur = -1;                 /* 0 normal, 1 summer, 2 night, 3 winter */
+static int grade_pos;
+static long grade_period_ms, grade_fade_ms;
+static const int GRADE_CYCLE[12] = {7, 0, 1, 0, 6, 5, 7, 4, 3, 6, 9, 2};   /* morning, normal, summer, normal, dusk, glow, morning, frost, winter, dusk, matrix, night */
+static const int DREAM_CYCLE[12] = {1, 2, 7, 5, 4, 6, 8, 3, 1, 5, 7, 6};   /* dream: summer, night, morning, glow, frost, dusk, noir, winter, summer, glow, morning, dusk */
+static const int *grade_list = GRADE_CYCLE;
+static int grade_n = (int)(sizeof GRADE_CYCLE / sizeof GRADE_CYCLE[0]);
+
+static void grade_init(void)
+{
+    if (ng_grade_cur >= 0) return;
+    const char *c = getenv("PD_CYCLE");
+    const char *fd = getenv("PD_FADE");
+    int any = getenv("PD_NIGHT") || getenv("PD_SUMMER") || getenv("PD_WINTER") || getenv("PD_FROST") || getenv("PD_GLOW") || getenv("PD_DUSK") || getenv("PD_MORNING") || getenv("PD_NOIR") || getenv("PD_MATRIX");
+    long sec = c ? strtol(c, NULL, 10) : (any ? 0 : 45);   /* default: Cycle at 45 s per grade; PD_CYCLE=0 forces Normal */
+    grade_period_ms = sec > 0 ? sec * 1000 : 0;
+    grade_fade_ms = fd ? (long)(strtod(fd, NULL) * 1000.0) : 39000;
+    if (grade_fade_ms > grade_period_ms - 2000) grade_fade_ms = grade_period_ms - 2000;
+    if (grade_fade_ms < 0) grade_fade_ms = 0;
+    if (getenv("PD_DREAM")) { grade_list = DREAM_CYCLE; grade_n = (int)(sizeof DREAM_CYCLE / sizeof DREAM_CYCLE[0]); }
+    if (grade_period_ms) ng_grade_cur = grade_list[0];
+    else ng_grade_cur = getenv("PD_NIGHT") ? 2 : getenv("PD_SUMMER") ? 1 : getenv("PD_WINTER") ? 3 : getenv("PD_FROST") ? 4 : getenv("PD_GLOW") ? 5 : getenv("PD_DUSK") ? 6 : getenv("PD_MORNING") ? 7 : getenv("PD_NOIR") ? 8 : getenv("PD_MATRIX") ? 9 : 0;
+}
+
+static clock_t grade_clocks(long ms) { return (clock_t)(ms * CLOCKS_PER_SEC / 1000); }
+
+static uint32_t grade_mix(uint32_t a, uint32_t b, int t)   /* t: 0..256 */
+{
+    uint32_t r = (((a >> 16) & 255) * (uint32_t)(256 - t) + ((b >> 16) & 255) * (uint32_t)t) >> 8;
+    uint32_t g = (((a >> 8) & 255) * (uint32_t)(256 - t) + ((b >> 8) & 255) * (uint32_t)t) >> 8;
+    uint32_t bl = ((a & 255) * (uint32_t)(256 - t) + (b & 255) * (uint32_t)t) >> 8;
+    return 0xFF000000u | r << 16 | g << 8 | bl;
+}
+
+/* called once at the start of every frame (machine.c) */
+void ng_grade_frame(void)
+{
+    static clock_t next, fade_start;
+    static int from = -1;
+    grade_init();
+    if (!grade_period_ms) return;
+    clock_t now = clock();
+    if (!next) next = now + grade_clocks(grade_period_ms);
+    if (now >= next) {
+        next = now + grade_clocks(grade_period_ms);
+        from = ng_grade_cur;
+        grade_pos = (grade_pos + 1) % grade_n;
+        ng_grade_cur = grade_list[grade_pos];
+        fade_start = now;
+    }
+    clock_t fade = grade_clocks(grade_fade_ms);
+    if (from >= 0 && (fade <= 0 || now - fade_start >= fade)) from = -1;
+    if (from < 0) {
+        for (uint32_t k = 0; k < 0x2000; k++) ng_palette_write(k, ng.palette[k]);
+        return;
+    }
+    int t = (int)((now - fade_start) * 256 / fade);
+    t = (grade_list == DREAM_CYCLE) ? ((t * t * (768 - 2 * t)) >> 16) : ((t + ((t * t * (768 - 2 * t)) >> 16)) >> 1);          /* ease in and out */
+    int to = ng_grade_cur;
+    for (uint32_t k = 0; k < 0x2000; k++) {
+        ng_grade_cur = from; ng_palette_write(k, ng.palette[k]);
+        uint32_t a0 = ng.pen[0][k], a1 = ng.pen[1][k];
+        ng_grade_cur = to;   ng_palette_write(k, ng.palette[k]);
+        ng.pen[0][k] = grade_mix(a0, ng.pen[0][k], t);
+        ng.pen[1][k] = grade_mix(a1, ng.pen[1][k], t);
+    }
+}
 void ng_palette_write(uint32_t i, uint16_t v)
 {
     ng.palette[i] = v;
@@ -73,9 +143,251 @@ void ng_palette_write(uint32_t i, uint16_t v)
     int r = ((v >> 14) & 1) | ((v >> 7) & 0x1E);
     int g = ((v >> 13) & 1) | ((v >> 3) & 0x1E);
     int b = ((v >> 12) & 1) | ((v << 1) & 0x1E);
+    /* TEMP palette-swap demo: PD_SWAP="120,127" swaps red and blue in those palettes */
+    static uint8_t swap_pal[256]; static int swap_init;
+    if (!swap_init) {
+        swap_init = 1;
+        const char *s = getenv("PD_SWAP");
+        while (s && *s) {
+            char *end; long n = strtol(s, &end, 10);
+            if (end == s) break;
+            if (n >= 0 && n < 256) swap_pal[n] = 1;
+            s = *end ? end + 1 : end;
+        }
+    }
+    if (swap_pal[(i & 0xFFF) >> 4]) { int t = r; r = b; b = t; }
     for (int s = 0; s < 2; s++) {
         int k = dark + 2 * s;
-        ng.pen[s][i] = 0xFF000000u | (uint32_t)level[r][k] << 16 | (uint32_t)level[g][k] << 8 | level[b][k];
+        int cr = level[r][k], cg = level[g][k], cb = level[b][k];
+        grade_init();
+        int glow = (ng_grade_cur == 5);
+        int night = (ng_grade_cur == 2 || glow);
+        if (night) {   /* TEMP night-time grade; fire colours become vivid magenta/purple so explosions pop */
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int neon = 0;
+            if (glow) {   /* TEMP glow: vivid red and green accents shine through like neon */
+                int k = 110 + y * 145 / 255;
+                if (k > 255) k = 255;
+                if (cr > 140 && cg * 10 < cr * 4 && cb * 10 < cr * 4) { cr = k; cg = k * 12 / 100; cb = k * 22 / 100; neon = 1; }
+                else if (cg > 140 && cg > cr + 70 && cg > cb + 70) { int g2 = 105 + y * 125 / 255; cr = g2 * 78 / 100; cg = g2; cb = g2 * 62 / 100; neon = 1; }
+            }
+            if (neon) { }
+            else if (cr > 110 && cb * 5 < cr) {   /* saturated red / orange / yellow */
+                int r0 = cr, g0 = cg;
+                cr = r0 * 80 / 100 + g0 / 5;
+                cg = g0 * 55 / 100;
+                cb = r0 * 75 / 100 + g0 / 6;
+            } else {
+                int bluish = cb > cr + 25;
+                cr = ((cr + y) >> 1) * 45 / 100;
+                cg = ((cg + y) >> 1) * 42 / 100;
+                cb = ((cb + y) >> 1) * 112 / 100;
+                if (bluish) { cg = cg * 75 / 100; cr += (cb - cr) / 5; }
+                cr = 50 + (cr - 50) * 14 / 10;
+                cg = 50 + (cg - 50) * 14 / 10;
+                cb = 50 + (cb - 50) * 13 / 10;
+                if (y > 150) { int h = y - 150; cr += h * 35 / 100; cg += h * 20 / 100; cb += h * 60 / 100; }
+            }
+            cr = cr < 0 ? 0 : cr > 255 ? 255 : cr;
+            cg = cg < 0 ? 0 : cg > 255 ? 255 : cg;
+            cb = cb < 0 ? 0 : cb > 255 ? 255 : cb;
+        }
+        int summer = (ng_grade_cur == 1);
+        if (summer && !night) {   /* TEMP 90s summer grade */
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            cr = y + (cr - y) * 16 / 10;
+            cg = y + (cg - y) * 16 / 10;
+            cb = y + (cb - y) * 16 / 10;
+            cr = 128 + (cr - 128) * 13 / 10;
+            cg = 128 + (cg - 128) * 13 / 10;
+            cb = 128 + (cb - 128) * 13 / 10;
+            cr = cr < 0 ? 0 : cr > 255 ? 255 : cr;
+            cg = cg < 0 ? 0 : cg > 255 ? 255 : cg;
+            cb = cb < 0 ? 0 : cb > 255 ? 255 : cb;
+            if (y > 170) { int h = y - 170; cr += h * 30 / 100; cg += h * 25 / 100; }
+            if (cb > cr + 20) { cr = cr * 70 / 100; cb += (255 - cb) / 3; }
+            else if (cr > 150 && cg > 130 && cb < 110) { cb = cb / 2; cg += (255 - cg) / 4; }
+            else if (cr > 150 && cg < 100 && cb < 100) { cr = cr * 115 / 100; cg = cg * 80 / 100; }
+            cr = cr < 0 ? 0 : cr > 255 ? 255 : cr;
+            cg = cg < 0 ? 0 : cg > 255 ? 255 : cg;
+            cb = cb < 0 ? 0 : cb > 255 ? 255 : cb;
+        }
+        int winter = (ng_grade_cur == 3);
+        if (winter && !night && !summer) {   /* TEMP winter grade: gradient map into turquoise / lavender / silver / cream ramps */
+            static const int RAMP[4][3][3] = {
+                {{4, 6, 16},  {150, 165, 190}, {255, 255, 255}},   /* silver: neutrals */
+                {{0, 8, 22},  {20, 190, 200},  {215, 255, 255}},   /* turquoise: blue sky and water */
+                {{14, 4, 30}, {140, 120, 225}, {240, 235, 255}},   /* lavender: warm colours incl. reds */
+                {{14, 8, 26}, {215, 208, 200}, {255, 252, 228}}    /* pale cream: yellows */
+            };
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int o_r = cr, o_g = cg, o_b = cb;
+            int cls = (cb > cr + 20) ? 1 : (cr > cb + 30) ? ((cg > 150) ? 3 : 2) : 0;
+            int ty = 128 + (y - 112) * 18 / 10;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            const int *lo = ty < 128 ? RAMP[cls][0] : RAMP[cls][1];
+            const int *hi = ty < 128 ? RAMP[cls][1] : RAMP[cls][2];
+            int u = ty < 128 ? ty * 2 : (ty - 128) * 2;
+            cr = lo[0] + (hi[0] - lo[0]) * u / 255;
+            cg = lo[1] + (hi[1] - lo[1]) * u / 255;
+            cb = lo[2] + (hi[2] - lo[2]) * u / 255;
+            {   /* winter red accent: true reds keep a vivid crimson so important objects still stand out */
+                int mx = o_g > o_b ? o_g : o_b;
+                int ar = o_r > 0 ? ((o_r - mx) * 100 / o_r - 50) * 256 / 18 : 0;
+                int wr = (o_r - 50) * 256 / 50;
+                ar = ar < 0 ? 0 : ar > 256 ? 256 : ar;
+                wr = wr < 0 ? 0 : wr > 256 ? 256 : wr;
+                ar = ar * wr >> 8;
+                int k = 100 + y * 155 / 255;
+                cr = (cr * (256 - ar) + k * ar) >> 8;
+                cg = (cg * (256 - ar) + (k * 12 / 100) * ar) >> 8;
+                cb = (cb * (256 - ar) + (k * 22 / 100) * ar) >> 8;
+            }
+        }
+        int frost = (ng_grade_cur == 4);
+        if (frost) {   /* TEMP frost grade v2: 5 colour families, 4-stop ramps, earthy tones blended back into highlights */
+            static const int FR[5][4][3] = {
+                {{0, 0, 0}, {58, 68, 86},  {150, 164, 184}, {238, 244, 252}},   /* steel gray: neutrals */
+                {{0, 0, 4}, {44, 58, 92}, {110, 152, 208}, {228, 240, 255}},   /* navy to ice blue: sky */
+                {{0, 6, 10}, {8, 110, 128}, {40, 205, 212}, {214, 250, 252}},   /* turquoise: water, greens */
+                {{6, 0, 12}, {70, 52, 138}, {160, 140, 230}, {238, 232, 255}},  /* lavender: reds, browns */
+                {{0, 0, 0}, {66, 62, 60},  {226, 214, 150}, {255, 250, 222}}    /* pale yellow: sand, skin */
+            };
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int cls;
+            if (cb > cr + 40) cls = (cg > cb - 25) ? 2 : 1;
+            else if (cg > cr + 20 && cg > cb + 10) cls = 2;
+            else if (cr > cb + 30) cls = (cg > 150) ? 4 : 3;
+            else cls = 0;
+            int ty = 128 + (y - 122) * 155 / 100;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            int t3 = ty * 3, seg = t3 >> 8;
+            if (seg > 2) seg = 2;
+            int u = t3 - (seg << 8);
+            int mr = FR[cls][seg][0] + (FR[cls][seg + 1][0] - FR[cls][seg][0]) * u / 256;
+            int mg = FR[cls][seg][1] + (FR[cls][seg + 1][1] - FR[cls][seg][1]) * u / 256;
+            int mb = FR[cls][seg][2] + (FR[cls][seg + 1][2] - FR[cls][seg][2]) * u / 256;
+            int w = (ty - 110) * 64 / 90;
+            w = w < 0 ? 0 : w > 64 ? 64 : w;
+            int yy = y > 0 ? y : 1;
+            int er = cr * ty / yy, eg = cg * ty / yy, eb = cb * ty / yy;
+            er = er > 255 ? 255 : er; eg = eg > 255 ? 255 : eg; eb = eb > 255 ? 255 : eb;
+            cr = (mr * (256 - w) + er * w) >> 8;
+            cg = (mg * (256 - w) + eg * w) >> 8;
+            cb = (mb * (256 - w) + eb * w) >> 8;
+        }        int dusk = (ng_grade_cur == 6);
+        if (dusk) {   /* TEMP dusk grade: warm autumn-sunset gradient map blended with a warm-tinted original */
+            static const int DK[3][4][3] = {
+                {{8, 3, 4},  {128, 58, 26},  {226, 138, 62}, {255, 224, 160}},   /* warm: neutrals, earth, reds */
+                {{14, 6, 26}, {104, 54, 88}, {226, 130, 98}, {255, 214, 168}},   /* dusky sky: blues to plum, mauve, salmon */
+                {{8, 6, 2},  {92, 80, 26},   {200, 150, 52}, {248, 206, 120}}    /* autumn: greens to olive, gold */
+            };
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int cls = (cb > cr + 20) ? 1 : (cg > cr + 25 && cg > cb + 25) ? 2 : 0;
+            int ty = (128 + (y - 118) * 12 / 10) * 92 / 100;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            int t3 = ty * 3, seg = t3 >> 8;
+            if (seg > 2) seg = 2;
+            int u = t3 - (seg << 8);
+            int mr = DK[cls][seg][0] + (DK[cls][seg + 1][0] - DK[cls][seg][0]) * u / 256;
+            int mg = DK[cls][seg][1] + (DK[cls][seg + 1][1] - DK[cls][seg][1]) * u / 256;
+            int mb = DK[cls][seg][2] + (DK[cls][seg + 1][2] - DK[cls][seg][2]) * u / 256;
+            int er = cr * 105 / 100, eg = cg * 80 / 100, eb = cb * 55 / 100;
+            er = er > 255 ? 255 : er;
+            int wo = (cls == 1) ? 25 : 40;
+            cr = (mr * (100 - wo) + er * wo) / 100;
+            cg = (mg * (100 - wo) + eg * wo) / 100;
+            cb = (mb * (100 - wo) + eb * wo) / 100;
+        }        int morning = (ng_grade_cur == 7);
+        if (morning) {   /* TEMP morning grade: hazy cotton-candy pink and blue, pale and peachy */
+            int o_r = cr, o_g = cg, o_b = cb;
+            static const int MN[3][4][3] = {
+                {{70, 44, 66},  {232, 140, 172}, {255, 200, 188}, {255, 240, 226}},   /* pink and peach: warm colours */
+                {{44, 56, 112}, {126, 170, 236}, {186, 220, 250}, {240, 248, 255}},   /* cotton-candy blue: sky, water */
+                {{52, 70, 84},  {140, 196, 190}, {204, 232, 216}, {244, 252, 238}}    /* soft mint: greens */
+            };
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int cls = (cb > cr + 20) ? 1 : (cg > cr + 25 && cg > cb + 25) ? 2 : 0;
+            int ty = 140 + (y - 120) * 85 / 100;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            int t3 = ty * 3, seg = t3 >> 8;
+            if (seg > 2) seg = 2;
+            int u = t3 - (seg << 8);
+            int mr = MN[cls][seg][0] + (MN[cls][seg + 1][0] - MN[cls][seg][0]) * u / 256;
+            int mg = MN[cls][seg][1] + (MN[cls][seg + 1][1] - MN[cls][seg][1]) * u / 256;
+            int mb = MN[cls][seg][2] + (MN[cls][seg + 1][2] - MN[cls][seg][2]) * u / 256;
+            int er = (cr + y) / 2 + 24, eg = (cg + y) / 2 + 24, eb = (cb + y) / 2 + 24;
+            er = er > 255 ? 255 : er; eg = eg > 255 ? 255 : eg; eb = eb > 255 ? 255 : eb;
+            cr = (mr * 78 + er * 22) / 100;
+            cg = (mg * 78 + eg * 22) / 100;
+            cb = (mb * 78 + eb * 22) / 100;
+            cr = (cr * 88 + 255 * 12) / 100;   /* peach haze veil */
+            cg = (cg * 88 + 232 * 12) / 100;
+            cb = (cb * 88 + 220 * 12) / 100;
+            {   /* keep true black: near-black originals stay black and fade into the morning look */
+                int oy = (o_r * 77 + o_g * 151 + o_b * 28) >> 8;
+                int kb = oy <= 10 ? 256 : oy >= 50 ? 0 : (50 - oy) * 256 / 40;
+                cr = (cr * (256 - kb) + o_r * kb) >> 8;
+                cg = (cg * (256 - kb) + o_g * kb) >> 8;
+                cb = (cb * (256 - kb) + o_b * kb) >> 8;
+            }
+        }        int noir = (ng_grade_cur == 8);
+        if (noir) {   /* TEMP noir grade: black and white, only true reds and true greens keep their colour */
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int ty = 124 + (y - 124) * 16 / 10;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            int r0 = cr, g0 = cg, b0 = cb;
+            int mr = g0 > b0 ? g0 : b0;                 /* strongest non-red channel */
+            int mg = r0 > b0 ? r0 : b0;                 /* strongest non-green channel */
+            int ar = r0 > 0 ? ((r0 - mr) * 100 / r0 - 50) * 256 / 18 : 0;
+            int ag = g0 > 0 ? ((g0 - mg) * 100 / g0 - 50) * 256 / 18 : 0;
+            int wr = (r0 - 50) * 256 / 50, wg = (g0 - 50) * 256 / 50;
+            ar = ar < 0 ? 0 : ar > 256 ? 256 : ar;
+            ag = ag < 0 ? 0 : ag > 256 ? 256 : ag;
+            wr = wr < 0 ? 0 : wr > 256 ? 256 : wr;
+            wg = wg < 0 ? 0 : wg > 256 ? 256 : wg;
+            ar = ar * wr >> 8;
+            ag = ag * wg >> 8;
+            int rr = r0 * 112 / 100, gg = g0 * 112 / 100;
+            rr = rr > 255 ? 255 : rr;
+            gg = gg > 255 ? 255 : gg;
+            cr = (ty * (256 - ar) + rr * ar) >> 8;
+            cg = (ty * (256 - ar) + (g0 * 55 / 100) * ar) >> 8;
+            cb = (ty * (256 - ar) + (b0 * 55 / 100) * ar) >> 8;
+            cr = (cr * (256 - ag) + (r0 * 55 / 100) * ag) >> 8;
+            cg = (cg * (256 - ag) + gg * ag) >> 8;
+            cb = (cb * (256 - ag) + (b0 * 55 / 100) * ag) >> 8;
+        }        int matrix = (ng_grade_cur == 9);
+        if (matrix) {   /* TEMP matrix grade: high-contrast emerald gradient map, pale yellow and pale blue highlights */
+            int o_r = cr, o_g = cg, o_b = cb;
+            static const int MX[3][4][3] = {
+                {{0, 0, 0}, {0, 86, 34},  {60, 214, 104}, {214, 255, 218}},   /* green: neutrals and greens */
+                {{0, 0, 0}, {0, 78, 64},  {50, 204, 176}, {196, 242, 255}},   /* aqua to pale blue: sky and water */
+                {{0, 0, 0}, {24, 92, 24}, {150, 224, 70}, {248, 255, 186}}    /* lime to pale yellow: sand, skin, fire */
+            };
+            int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            int cls = (cb > cr + 25) ? 1 : (cr > cb + 30) ? 2 : 0;
+            int ty = 128 + (y - 116) * 17 / 10;
+            ty = ty < 0 ? 0 : ty > 255 ? 255 : ty;
+            int t3 = ty * 3, seg = t3 >> 8;
+            if (seg > 2) seg = 2;
+            int u = t3 - (seg << 8);
+            cr = MX[cls][seg][0] + (MX[cls][seg + 1][0] - MX[cls][seg][0]) * u / 256;
+            cg = MX[cls][seg][1] + (MX[cls][seg + 1][1] - MX[cls][seg][1]) * u / 256;
+            cb = MX[cls][seg][2] + (MX[cls][seg + 1][2] - MX[cls][seg][2]) * u / 256;
+            {   /* matrix red accent: true reds become a bright red-orange so important objects still stand out */
+                int mx = o_g > o_b ? o_g : o_b;
+                int ar = o_r > 0 ? ((o_r - mx) * 100 / o_r - 50) * 256 / 18 : 0;
+                int wr = (o_r - 50) * 256 / 50;
+                ar = ar < 0 ? 0 : ar > 256 ? 256 : ar;
+                wr = wr < 0 ? 0 : wr > 256 ? 256 : wr;
+                ar = ar * wr >> 8;
+                int k = 110 + y * 145 / 255;
+                cr = (cr * (256 - ar) + k * ar) >> 8;
+                cg = (cg * (256 - ar) + (k * 38 / 100) * ar) >> 8;
+                cb = (cb * (256 - ar) + (k * 6 / 100) * ar) >> 8;
+            }
+        }        ng.pen[s][i] = 0xFF000000u | (uint32_t)cr << 16 | (uint32_t)cg << 8 | (uint32_t)cb;
     }
 }
 

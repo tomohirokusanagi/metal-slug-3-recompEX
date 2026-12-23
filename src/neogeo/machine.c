@@ -311,8 +311,10 @@ int ng_call68k(uint32_t target, const uint32_t d[8], const uint32_t a[8], long m
     return ok;
 }
 
+void ng_grade_frame(void);
 void ng_run_frame(void)
 {
+    ng_grade_frame();
     rc_exit = 0;
     rc_cycle_limit = 0;                   /* immediately processes whatever is due */
     rc_run(&ng_cpu);
