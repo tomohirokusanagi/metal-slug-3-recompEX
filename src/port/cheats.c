@@ -243,7 +243,7 @@ void cheats_frame(void)
        Tarma Big Rocket Launcher, Fio Laser Shot (weapon numbers as in the cheats menu). */
     {
         static int bonus_was_in, bonus_wait = -1;
-        static const int BONUS_WEAPON[4] = {13, 14, 8, 6};
+        static const int BONUS_WEAPON[4] = {13, 4, 8, 6};
         int bonus_in = cheats_in_game(0);
         if (bonus_in && !bonus_was_in) bonus_wait = 90;
         if (!bonus_in) bonus_wait = -1;
