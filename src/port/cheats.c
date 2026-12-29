@@ -155,6 +155,7 @@ int cheats_set_form(int player, int form)
    (ng_call68k) while the game waits for the VBlank, so the object is created exactly as the stage
    would. */
 static int spawn_type = -1, spawn_param = -1;
+static int self_spawn_wait;   /* frames during which a weapon change is our own spawn, not a pickup */
 
 int cheats_spawn_type(int type)
 {
@@ -171,6 +172,7 @@ static int spawn_item(int kind)
     if (!cheats_in_game(0)) return 0;
     spawn_type = (int)game_profile.item_type;
     spawn_param = kind;
+    self_spawn_wait = 0;
     return 1;
 }
 
@@ -277,6 +279,27 @@ void cheats_frame(void)
         else if (++drop_timer >= 2700) {
             drop_timer = 2700;
             if (spawn_type < 0 && cheats_give_weapon(0, DROP_WEAPON[cheats_soldier(0) & 3])) drop_timer = 0;
+        }
+    }    /* Pickup grace: walking into a weapon item gives 7 s of invincibility (the debug dip MUTEKI), then the
+       player's own cheat setting is put back. Items spawned by this code do not count. */
+    {
+        static int grace, was_in, last_w = -1, last_ammo, had_inv;
+        int in = cheats_in_game(0);
+        if (self_spawn_wait > 0) self_spawn_wait--;
+        if (!in) {
+            if (grace > 0) { grace = 0; if (!had_inv) cheats_dips &= (uint16_t)~game_profile.dips.invincible; cheats_apply(); }
+            was_in = 0; last_w = -1;
+        } else {
+            int w = *ram8(field8(0, game_profile.table_weapon));
+            uint32_t aa = field16(0, game_profile.table_ammo);
+            int ammo = ram8(aa)[0] << 8 | ram8(aa)[1];
+            int picked = was_in && last_w >= 0 && ((w != last_w && w != 0) || (w == last_w && ammo > last_ammo + 4));
+            if (picked && self_spawn_wait == 0) {
+                if (grace == 0) { had_inv = (cheats_dips & game_profile.dips.invincible) != 0; cheats_dips |= game_profile.dips.invincible; cheats_apply(); }
+                grace = 420;
+            }
+            if (grace > 0 && --grace == 0) { if (!had_inv) cheats_dips &= (uint16_t)~game_profile.dips.invincible; cheats_apply(); }
+            last_w = w; last_ammo = ammo; was_in = 1;
         }
     }    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
