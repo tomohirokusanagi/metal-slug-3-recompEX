@@ -191,6 +191,7 @@ static void spawn_now(int type, int param)
         uint32_t obj = object_of(0);
         x += (ram32(obj + 0x3C) >> 16) - (ram32(game_profile.spawn_layer) >> 16);
         y += (ram32(obj + 0x40) >> 16) - (ram32(game_profile.spawn_layer + 4) >> 16);
+        if (param >= 0) y += 32;   /* weapon pickups start 32 px higher so they do not fall through slopes (flip the sign if they appear lower) */
     }
     const struct { uint8_t at; uint32_t v; } w[3] = {
         {game_profile.spawn_type_at, (uint32_t)type}, {game_profile.spawn_x_at, x & 0xFFFF}, {game_profile.spawn_y_at, y & 0xFFFF}};
