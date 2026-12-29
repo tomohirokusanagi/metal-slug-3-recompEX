@@ -266,6 +266,17 @@ void cheats_frame(void)
                 if (ammo_now < ammo_full / 2 && cheats_give_weapon(0, w)) resupply_timer = 0;
             }
         }
+    }    /* Periodic drop: every 45 s of continuous play a second weapon pickup for the soldier appears in front
+       of player 1 (Marco Shotgun, Eri Big Flame Shot, Tarma Rocket Launcher, Fio Big Laser Shot). Picking it
+       up is optional; the timer restarts when the player is out of the game. */
+    {
+        static int drop_timer;
+        static const int DROP_WEAPON[4] = {2, 9, 3, 11};
+        if (!cheats_in_game(0)) drop_timer = 0;
+        else if (++drop_timer >= 2700) {
+            drop_timer = 2700;
+            if (spawn_type < 0 && cheats_give_weapon(0, DROP_WEAPON[cheats_soldier(0) & 3])) drop_timer = 0;
+        }
     }    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
         if (cheats_in_game(0)) spawn_now(spawn_type, spawn_param);
