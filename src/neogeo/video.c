@@ -82,7 +82,7 @@ static void grade_init(void)
     if (ng_grade_cur >= 0) return;
     const char *c = getenv("PD_CYCLE");
     const char *fd = getenv("PD_FADE");
-    int any = getenv("PD_NIGHT") || getenv("PD_SUMMER") || getenv("PD_WINTER") || getenv("PD_FROST") || getenv("PD_GLOW") || getenv("PD_DUSK") || getenv("PD_MORNING") || getenv("PD_NOIR") || getenv("PD_MATRIX");
+    int any = getenv("PD_NIGHT") || getenv("PD_SUMMER") || getenv("PD_WINTER") || getenv("PD_FROST") || getenv("PD_GLOW") || getenv("PD_DUSK") || getenv("PD_MORNING") || getenv("PD_NOIR") || getenv("PD_MATRIX") || getenv("PD_INDIGO");
     long sec = c ? strtol(c, NULL, 10) : (any ? 0 : 45);   /* default: Cycle at 45 s per grade; PD_CYCLE=0 forces Normal */
     grade_period_ms = sec > 0 ? sec * 1000 : 0;
     grade_fade_ms = fd ? (long)(strtod(fd, NULL) * 1000.0) : 39000;
@@ -90,7 +90,7 @@ static void grade_init(void)
     if (grade_fade_ms < 0) grade_fade_ms = 0;
     if (getenv("PD_DREAM")) { grade_list = DREAM_CYCLE; grade_n = (int)(sizeof DREAM_CYCLE / sizeof DREAM_CYCLE[0]); }
     if (grade_period_ms) ng_grade_cur = grade_list[0];
-    else ng_grade_cur = getenv("PD_NIGHT") ? 2 : getenv("PD_SUMMER") ? 1 : getenv("PD_WINTER") ? 3 : getenv("PD_FROST") ? 4 : getenv("PD_GLOW") ? 5 : getenv("PD_DUSK") ? 6 : getenv("PD_MORNING") ? 7 : getenv("PD_NOIR") ? 8 : getenv("PD_MATRIX") ? 9 : 0;
+    else ng_grade_cur = getenv("PD_NIGHT") ? 2 : getenv("PD_SUMMER") ? 1 : getenv("PD_WINTER") ? 3 : getenv("PD_FROST") ? 4 : getenv("PD_GLOW") ? 5 : getenv("PD_DUSK") ? 6 : getenv("PD_MORNING") ? 7 : getenv("PD_NOIR") ? 8 : getenv("PD_MATRIX") ? 9 : getenv("PD_INDIGO") ? 10 : 0;
 }
 
 static clock_t grade_clocks(long ms) { return (clock_t)(ms * CLOCKS_PER_SEC / 1000); }
@@ -387,6 +387,35 @@ void ng_palette_write(uint32_t i, uint16_t v)
                 cg = (cg * (256 - ar) + (k * 38 / 100) * ar) >> 8;
                 cb = (cb * (256 - ar) + (k * 6 / 100) * ar) >> 8;
             }
+        }        int indigo = (ng_grade_cur == 10);
+        if (indigo) {   /* TEMP indigo grade: true reds become blue-indigo, saturated yellows become honey gold, the rest is untouched */
+            int r0 = cr, g0 = cg, b0 = cb;
+            int mx = g0 > b0 ? g0 : b0;
+            int ar = r0 > 0 ? ((r0 - mx) * 100 / r0 - 50) * 256 / 18 : 0;
+            int wr = (r0 - 40) * 256 / 40;
+            ar = ar < 0 ? 0 : ar > 256 ? 256 : ar;
+            wr = wr < 0 ? 0 : wr > 256 ? 256 : wr;
+            ar = ar * wr >> 8;
+            int m = r0 < g0 ? r0 : g0;
+            int gr = r0 > 0 ? g0 * 100 / r0 : 0;
+            int sat = m > 0 ? ((m - b0) * 100 / m - 60) * 256 / 18 : 0;
+            int hue = (gr - 62) * 256 / 16;
+            int hue2 = (125 - gr) * 256 / 15;
+            if (hue2 < hue) hue = hue2;
+            int wy = (m - 60) * 256 / 40;
+            sat = sat < 0 ? 0 : sat > 256 ? 256 : sat;
+            hue = hue < 0 ? 0 : hue > 256 ? 256 : hue;
+            wy = wy < 0 ? 0 : wy > 256 ? 256 : wy;
+            int ay = (sat * hue >> 8) * wy >> 8;
+            int ir = r0 * 30 / 100, ig = r0 * 18 / 100, ib = r0 + 20;
+            if (ib > 255) ib = 255;
+            int hr = m * 88 / 100, hg = m * 60 / 100, hb = m * 10 / 100;
+            cr = (cr * (256 - ar) + ir * ar) >> 8;
+            cg = (cg * (256 - ar) + ig * ar) >> 8;
+            cb = (cb * (256 - ar) + ib * ar) >> 8;
+            cr = (cr * (256 - ay) + hr * ay) >> 8;
+            cg = (cg * (256 - ay) + hg * ay) >> 8;
+            cb = (cb * (256 - ay) + hb * ay) >> 8;
         }        ng.pen[s][i] = 0xFF000000u | (uint32_t)cr << 16 | (uint32_t)cg << 8 | (uint32_t)cb;
     }
 }
