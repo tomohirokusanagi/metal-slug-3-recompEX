@@ -193,7 +193,7 @@ static void spawn_now(int type, int param)
         uint32_t obj = object_of(0);
         x += (ram32(obj + 0x3C) >> 16) - (ram32(game_profile.spawn_layer) >> 16);
         y += (ram32(obj + 0x40) >> 16) - (ram32(game_profile.spawn_layer + 4) >> 16);
-        if (param >= 0) y += 32;   /* weapon pickups start 32 px higher so they do not fall through slopes (flip the sign if they appear lower) */
+        y += 48;   /* every spawn, weapon pickups and vehicles alike, starts 48 px higher so nothing falls through the terrain */
     }
     const struct { uint8_t at; uint32_t v; } w[3] = {
         {game_profile.spawn_type_at, (uint32_t)type}, {game_profile.spawn_x_at, x & 0xFFFF}, {game_profile.spawn_y_at, y & 0xFFFF}};
@@ -300,6 +300,30 @@ void cheats_frame(void)
             }
             if (grace > 0 && --grace == 0) { if (!had_inv) cheats_dips &= (uint16_t)~game_profile.dips.invincible; cheats_apply(); }
             last_w = w; last_ammo = ammo; was_in = 1;
+        }
+    }    /* Idle vehicle: when player 1 stands still for 15 s, one vehicle appears in front of them (Marco Ostrich
+       Slug, Eri Slug Flyer, Tarma Metal Slug, Fio Slug Copter; vehicle numbers as in the cheats menu).
+       At most one per mission; the memory resets after about 15 s out of the game. */
+    {
+        static int idle_t, idle_mission = -1, idle_out;
+        static uint32_t idle_x, idle_y;
+        static const int IDLE_VEHICLE[4] = {8, 14, 0, 10};
+        if (!cheats_in_game(0)) {
+            idle_t = 420;
+            if (idle_out < 1000 && ++idle_out > 900) idle_mission = -1;
+        } else {
+            idle_out = 0;
+            uint32_t po = object_of(0);
+            uint32_t px = ram32(po + 0x3C), py = ram32(po + 0x40);
+            int mission_now = game_profile.mission_now ? *ram8(game_profile.mission_now) : 0;
+            if (px != idle_x || py != idle_y) { idle_x = px; idle_y = py; idle_t = 0; }
+            else if (++idle_t >= 420) {
+                idle_t = 420;
+                if (idle_mission != mission_now && spawn_type < 0 && cheats_spawn_vehicle(IDLE_VEHICLE[cheats_soldier(0) & 3])) {
+                    idle_mission = mission_now;
+                    idle_t = 420;
+                }
+            }
         }
     }    /* Spawn requests wait for a quiet moment: the game waiting for the VBlank. */
     if (spawn_type >= 0 && ng_cpu.pc >= game_profile.wait_start && ng_cpu.pc < game_profile.wait_end) {
