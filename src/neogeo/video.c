@@ -215,10 +215,10 @@ void ng_palette_write(uint32_t i, uint16_t v)
         int winter = (ng_grade_cur == 3);
         if (winter && !night && !summer) {   /* TEMP winter grade: gradient map into turquoise / lavender / silver / cream ramps */
             static const int RAMP[4][3][3] = {
-                {{4, 6, 16},  {150, 165, 190}, {255, 255, 255}},   /* silver: neutrals */
-                {{0, 8, 22},  {20, 190, 200},  {215, 255, 255}},   /* turquoise: blue sky and water */
-                {{14, 4, 30}, {140, 120, 225}, {240, 235, 255}},   /* lavender: warm colours incl. reds */
-                {{14, 8, 26}, {215, 208, 200}, {255, 252, 228}}    /* pale cream: yellows */
+                {{4, 8, 26}, {128, 152, 204}, {244, 250, 255}},   /* silver: neutrals */
+                {{0, 10, 36}, {24, 150, 226}, {206, 234, 255}},   /* turquoise: blue sky and water */
+                {{10, 8, 42}, {112, 126, 232}, {228, 236, 255}},   /* lavender: warm colours incl. reds */
+                {{10, 10, 32}, {204, 208, 222}, {250, 250, 242}}    /* pale cream: yellows */
             };
             int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
             int o_r = cr, o_g = cg, o_b = cb;
@@ -246,6 +246,7 @@ void ng_palette_write(uint32_t i, uint16_t v)
         }
         int frost = (ng_grade_cur == 4);
         if (frost) {   /* TEMP frost grade v2: 5 colour families, 4-stop ramps, earthy tones blended back into highlights */
+            int f_r = cr, f_g = cg, f_b = cb;
             static const int FR[5][4][3] = {
                 {{0, 0, 0}, {58, 68, 86},  {150, 164, 184}, {238, 244, 252}},   /* steel gray: neutrals */
                 {{0, 0, 4}, {44, 58, 92}, {110, 152, 208}, {228, 240, 255}},   /* navy to ice blue: sky */
@@ -275,6 +276,31 @@ void ng_palette_write(uint32_t i, uint16_t v)
             cr = (mr * (256 - w) + er * w) >> 8;
             cg = (mg * (256 - w) + eg * w) >> 8;
             cb = (mb * (256 - w) + eb * w) >> 8;
+            {   /* frost gray: mid-tones are pulled about 23% toward a cool frosty gray of the same brightness; blacks and whites are left alone */
+                int fy = (cr * 77 + cg * 151 + cb * 28) >> 8;
+                int fd = fy > 120 ? fy - 120 : 120 - fy;
+                int fg = (100 - fd) * 60 / 100;
+                fg = fg < 0 ? 0 : fg > 60 ? 60 : fg;
+                int gr = fy * 94 / 100, gg = fy * 99 / 100, gb = fy * 112 / 100;
+                gb = gb > 255 ? 255 : gb;
+                cr = (cr * (256 - fg) + gr * fg) >> 8;
+                cg = (cg * (256 - fg) + gg * fg) >> 8;
+                cb = (cb * (256 - fg) + gb * fg) >> 8;
+            }
+            {   /* frost red accent: true reds become a warm taupe gray, so important objects stand apart from the cool palette */
+                int fmx = f_g > f_b ? f_g : f_b;
+                int far_ = f_r > 0 ? ((f_r - fmx) * 100 / f_r - 50) * 256 / 18 : 0;
+                int fwr = (f_r - 50) * 256 / 50;
+                far_ = far_ < 0 ? 0 : far_ > 256 ? 256 : far_;
+                fwr = fwr < 0 ? 0 : fwr > 256 ? 256 : fwr;
+                far_ = far_ * fwr >> 8;
+                int fyy = (f_r * 77 + f_g * 151 + f_b * 28) >> 8;
+                int fk = 96 + fyy * 118 / 255;
+                int tr = fk, tg = fk * 90 / 100, tb = fk * 84 / 100;
+                cr = (cr * (256 - far_) + tr * far_) >> 8;
+                cg = (cg * (256 - far_) + tg * far_) >> 8;
+                cb = (cb * (256 - far_) + tb * far_) >> 8;
+            }
         }        int dusk = (ng_grade_cur == 6);
         if (dusk) {   /* TEMP dusk grade: warm autumn-sunset gradient map blended with a warm-tinted original */
             static const int DK[3][4][3] = {
@@ -302,9 +328,9 @@ void ng_palette_write(uint32_t i, uint16_t v)
         if (morning) {   /* TEMP morning grade: hazy cotton-candy pink and blue, pale and peachy */
             int o_r = cr, o_g = cg, o_b = cb;
             static const int MN[3][4][3] = {
-                {{70, 44, 66},  {232, 140, 172}, {255, 200, 188}, {255, 240, 226}},   /* pink and peach: warm colours */
-                {{44, 56, 112}, {126, 170, 236}, {186, 220, 250}, {240, 248, 255}},   /* cotton-candy blue: sky, water */
-                {{52, 70, 84},  {140, 196, 190}, {204, 232, 216}, {244, 252, 238}}    /* soft mint: greens */
+                {{58, 48, 92}, {226, 140, 176}, {255, 204, 196}, {252, 240, 238}},   /* pink and peach: warm colours */
+                {{36, 52, 128}, {104, 156, 246}, {166, 206, 252}, {232, 244, 255}},   /* cotton-candy blue: sky, water */
+                {{44, 66, 96}, {124, 192, 206}, {196, 230, 234}, {238, 250, 250}}    /* soft mint: greens */
             };
             int y = (cr * 77 + cg * 151 + cb * 28) >> 8;
             int cls = (cb > cr + 20) ? 1 : (cg > cr + 25 && cg > cb + 25) ? 2 : 0;
@@ -316,14 +342,14 @@ void ng_palette_write(uint32_t i, uint16_t v)
             int mr = MN[cls][seg][0] + (MN[cls][seg + 1][0] - MN[cls][seg][0]) * u / 256;
             int mg = MN[cls][seg][1] + (MN[cls][seg + 1][1] - MN[cls][seg][1]) * u / 256;
             int mb = MN[cls][seg][2] + (MN[cls][seg + 1][2] - MN[cls][seg][2]) * u / 256;
-            int er = (cr + y) / 2 + 24, eg = (cg + y) / 2 + 24, eb = (cb + y) / 2 + 24;
+            int er = (cr + y) / 2 + 18, eg = (cg + y) / 2 + 24, eb = (cb + y) / 2 + 34;
             er = er > 255 ? 255 : er; eg = eg > 255 ? 255 : eg; eb = eb > 255 ? 255 : eb;
             cr = (mr * 78 + er * 22) / 100;
             cg = (mg * 78 + eg * 22) / 100;
             cb = (mb * 78 + eb * 22) / 100;
-            cr = (cr * 88 + 255 * 12) / 100;   /* peach haze veil */
-            cg = (cg * 88 + 232 * 12) / 100;
-            cb = (cb * 88 + 220 * 12) / 100;
+            cr = (cr * 88 + 244 * 12) / 100;   /* peach haze veil */
+            cg = (cg * 88 + 238 * 12) / 100;
+            cb = (cb * 88 + 250 * 12) / 100;
             {   /* keep true black: near-black originals stay black and fade into the morning look */
                 int oy = (o_r * 77 + o_g * 151 + o_b * 28) >> 8;
                 int kb = oy <= 10 ? 256 : oy >= 50 ? 0 : (50 - oy) * 256 / 40;
