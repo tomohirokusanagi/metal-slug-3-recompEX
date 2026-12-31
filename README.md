@@ -1,4 +1,29 @@
-# metal-slug-3-recomp
+# metal-slug-3-recompEX
+
+A modded fork of [AlmazProud/metal-slug-3-recomp](https://github.com/AlmazProud/metal-slug-3-recomp).
+All credit for the recompilation goes to the original project. This fork adds colour grades, gameplay enhancements, and a recoloured Marco. 
+**No game files are included. You need your own copy of the game.**
+
+## Parco
+Marco gets a turquoise vest and honey-brown hair. Only his palette changes, so nothing else on screen is affected.
+Use `Play Original Marco.bat` to see the original look (it sets `PD_PARCO=0`).
+
+## Colour grades
+Normal, Night, Summer, Winter, Frost, Glow, Dusk, Morning, Noir, Matrix and Indigo (experimental).
+- **Cycle** (default): fades through the grades every 45 seconds.
+- **Dream**: abrupt, jarring changes every 25 seconds.
+Each grade has its own `Play ... .bat` launcher.
+
+## Gameplay changes
+- Each soldier receives additional weapons (Marco: Shotgun and Iron Lizard, which upgrades to Enemy Chaser from Mission 3; Eri: Flame Shot and Big Flame Shot; Tarma: Big Rocket and regular Rockets; Fio: Big Laser and regular Laser).
+- Periodic ammo drops based on whatever weapon you are currently equipped with.
+- Call in Vehicles! Stand still for 7 seconds and a vehicle drops in (one per mission, different for each soldier).
+- Picking up a weapon gives 5-to-7 seconds of invincibility. Use this mechanic to beat the game without using a single Continue!
+
+## Source changes
+`src/neogeo/video.c` (grades, Cycle/Dream, Parco), `src/neogeo/machine.c` (one hook), `src/port/cheats.c` (weapons, drops, secrets).
+
+---
 
 ## A word from the author
 
@@ -13,6 +38,11 @@ If you find any bugs, please report them and I'll ask Claude to fix them c:
 Enjoy!
 
 ---
+
+## A word from the OTHER author
+Hey everyone. I have no idea what I'm doing but hopefully others will use these discoveries to further experiment and modify more. In essence, this version is a showcase of what is possible to edit using the Recomp. If nothing else, I hope I saved some of you some time in creating games of your own utilizing similar workflows.<img width="1280" height="764" alt="Screenshot 2026-12-17 225417" src="https://github.com/user-attachments/assets/93fc0583-1ce5-4f08-8d17-50abf6c3b7a6" />
+
+
 
 A native Windows port of **Metal Slug 3** (Neo Geo MVS, 2000), built by statically recompiling
 the game's 68000 program to C and reimplementing the Neo Geo hardware around it. It follows the
