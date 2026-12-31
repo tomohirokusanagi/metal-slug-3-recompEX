@@ -136,6 +136,19 @@ void ng_grade_frame(void)
         ng.pen[1][k] = grade_mix(a1, ng.pen[1][k], t);
     }
 }
+/* Parco: does colour word w display as (R,G,B) in either level column? returns the column or -1 */
+static int parco_k(uint16_t w, int R, int G, int B)
+{
+    int dk = w >> 15;
+    int r = ((w >> 14) & 1) | ((w >> 7) & 0x1E);
+    int g = ((w >> 13) & 1) | ((w >> 3) & 0x1E);
+    int b = ((w >> 12) & 1) | ((w << 1) & 0x1E);
+    for (int c = 0; c < 2; c++) {
+        int k = dk + 2 * c;
+        if (level[r][k] == R && level[g][k] == G && level[b][k] == B) return k;
+    }
+    return -1;
+}
 void ng_palette_write(uint32_t i, uint16_t v)
 {
     ng.palette[i] = v;
@@ -156,9 +169,34 @@ void ng_palette_write(uint32_t i, uint16_t v)
         }
     }
     if (swap_pal[(i & 0xFFF) >> 4]) { int t = r; r = b; b = t; }
+    /* Parco: Marco's vest turns blue and his hair honey brown. He is found by his palette's exact colours
+       (skin + vest), so no other character or object changes. PD_PARCO=0 turns it off. */
+    int pk = -1, prr = 0, prg = 0, prb = 0;
+    static int parco_en = -1;
+    if (parco_en < 0) { const char *pe_env = getenv("PD_PARCO"); parco_en = !(pe_env && pe_env[0] == '0'); }
+    {
+        int pe = (int)(i & 15);
+        uint32_t pb = i - (uint32_t)pe;
+        if (parco_en && pe >= 12 && pe <= 15 && parco_k(ng.palette[pb + 9], 217, 169, 86) >= 0 &&
+            (pe == 12 || parco_k(ng.palette[pb + 12], 182, 65, 0) >= 0)) {
+            if (pe == 12)      { pk = parco_k(v, 182, 65, 0);   prr = 0x24; prg = 0x9c; prb = 0xc4; }
+            else if (pe == 13) { pk = parco_k(v, 117, 0, 0);    prr = 0x14; prg = 0x4c; prb = 0x7a; }
+            else if (pe == 14) { pk = parco_k(v, 255, 233, 73); prr = 0xd4; prg = 0x9a; prb = 0x48; }
+            else               { pk = parco_k(v, 233, 160, 38); prr = 0xa3; prg = 0x65; prb = 0x1f; }
+        }
+    }
     for (int s = 0; s < 2; s++) {
         int k = dark + 2 * s;
         int cr = level[r][k], cg = level[g][k], cb = level[b][k];
+        if (pk >= 0) {   /* Parco colour, scaled like the original so shading stays right */
+            int num = level[r][k] * 77 + level[g][k] * 151 + level[b][k] * 28;
+            int den = level[r][pk] * 77 + level[g][pk] * 151 + level[b][pk] * 28;
+            if (den < 1) den = 1;
+            cr = prr * num / den; cg = prg * num / den; cb = prb * num / den;
+            if (cr > 255) cr = 255;
+            if (cg > 255) cg = 255;
+            if (cb > 255) cb = 255;
+        }
         grade_init();
         int glow = (ng_grade_cur == 5);
         int night = (ng_grade_cur == 2 || glow);
